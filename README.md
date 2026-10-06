@@ -85,6 +85,10 @@ dist/                   # Production build output
 
 Contributions are welcome! Feel free to open an issue or submit a pull request.
 
+## 🔗 Connect
+
+- [LinkedIn — Devanshu Raut](https://www.linkedin.com/in/devanshu-raut-632167334/)
+
 ## 📄 License
 
 MIT © 2026 Devanshu Raut
