@@ -12,6 +12,14 @@ dist
 dist-ssr
 *.local
 
+# Environment files (secrets). Keep .env.example tracked.
+.env
+.env.*
+!.env.example
+
+# Server generated Prisma client
+server/src/generated
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

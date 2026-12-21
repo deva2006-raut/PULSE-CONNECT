@@ -1,94 +1,93 @@
 # 🩸 Pulse Connect
 
-**Pulse Connect** is an AI-powered emergency blood coordination platform that connects **patients, hospitals, blood centres, and verified donors** through smart matching, multilingual AI assistance, and location-based search across India.
+**PULSE CONNECT** is an AI-powered healthcare emergency and blood resource intelligence
+ecosystem. Tagline: **One Network. Every Lifesaving Connection.**
 
-Built with **React + TypeScript + Vite**.
+It connects patients, attendants, hospitals, blood banks and verified donors through
+smart matching, multilingual assistance and location-based search across India.
 
-## ✨ Features
+> Coordination support only. PULSE CONNECT never replaces hospitals, blood banks,
+> emergency services or medical advice. Qualified professionals confirm compatibility,
+> donor eligibility and every transfusion decision.
 
-- 🤖 **Smart matching** — connects requests with the right donors, blood banks, and hospitals
-- 🌐 **Multilingual AI** — assistance in multiple Indian languages
-- 📍 **Location-based search** — state → district → tehsil cascading location picker with an official India location directory
-- 🏥 **Multi-role ecosystem** — patients, hospitals, blood centres, and donors on one platform
-- ⚡ **Instant alerts** — emergency requests reach nearby verified donors fast
+## Repository layout
 
-## 🛠️ Tech Stack
+| Path | What it is | Status |
+| --- | --- | --- |
+| `src/`, `public/`, `index.html`, `vite.config.ts` | React 19 + TypeScript + Vite web app | Existing demo UI (in-memory data, demo mode) |
+| `server/` | Node.js + Express 5 + TypeScript + Prisma 7 API | Phase 1 scaffold: health endpoint, tests, full database schema |
+| `docs/` | Audit, architecture, database, API, security, 9-phase roadmap, costs | Phase 1 |
+| `docker-compose.yml` | Local PostgreSQL 17 + Redis 7 for development | Phase 1 |
+| `.github/workflows/ci.yml` | CI: web lint/build, API schema/typecheck/tests | Phase 1 |
+| `ai-service/`, `mobile/` | FastAPI AI service, Expo Android app | Planned (Phases 6–7) |
 
-| Layer     | Technology                     |
-| --------- | ------------------------------ |
-| Frontend  | React 19, TypeScript           |
-| Build     | Vite                           |
-| Linting   | Oxlint                         |
-| Icons     | Lucide React                   |
-| Locations | India location directory (API) |
+Development branch: `development`. `main` holds the original demo UI.
+Phase 1 audit with the full findings: [`docs/AUDIT.md`](docs/AUDIT.md).
+Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md). Costs: [`docs/COSTS.md`](docs/COSTS.md).
 
-## 🚀 Getting Started
+## Tech stack
 
-### Prerequisites
+| Layer | Technology |
+| --- | --- |
+| Web | React 19, TypeScript, Vite |
+| API | Node.js 22+, Express 5, TypeScript, Zod, Prisma 7 |
+| Database | PostgreSQL 17 |
+| Queue / cache | Redis 7 + BullMQ (Phase 2+) |
+| Realtime | Socket.IO (Phase 4+) |
+| AI | Python FastAPI (Phase 7) |
+| Android | React Native + Expo (Phase 6) |
+| Tests | Vitest + Supertest (API), Vitest + Playwright (web, Phase 9) |
 
-- Node.js ≥ 18
-- npm
+## Run the web app
 
-### Installation
+Prerequisites: Node.js 22+, npm.
 
-```bash
-git clone https://github.com/deva2006-raut/PULSE-CONNECT.git
-cd PULSE-CONNECT
+```shell
 npm install
-```
-
-### Configuration
-
-Copy the example env file and fill in your values:
-
-```bash
-cp .env.example .env
-```
-
-| Variable               | Description                                                        |
-| ---------------------- | ------------------------------------------------------------------ |
-| `VITE_LOCATION_API_URL` | Endpoint returning `string[]` for a state/district/tehsil query |
-
-### Run in development
-
-```bash
-npm run dev
-```
-
-### Build for production
-
-```bash
+npm run dev       # http://localhost:5173
 npm run build
-npm run preview
-```
-
-### Lint
-
-```bash
 npm run lint
 ```
 
-## 📁 Project Structure
+## Run the API
 
+Prerequisites: Node.js 22+, npm. Docker Desktop for the database in Phase 2.
+
+```shell
+cd server
+npm install
+cp .env.example .env
+npm run typecheck
+npm test
+npm run dev       # http://127.0.0.1:4000/api/v1/health
 ```
-src/
-├── App.tsx             # Main application
-├── main.tsx            # Entry point
-├── indiaLocations.ts   # India location data
-├── locationSearch.ts   # Location search logic
-├── languages.ts        # Multilingual support
-public/                 # Static assets (icons, favicon)
-dist/                   # Production build output
+
+Database (Phase 2):
+
+```shell
+docker compose up -d          # from the repository root
+cd server
+npm run prisma:validate
+npm run prisma:migrate
 ```
 
-## 🤝 Contributing
+## Environment variables
 
-Contributions are welcome! Feel free to open an issue or submit a pull request.
+| File | Purpose |
+| --- | --- |
+| `.env.example` | Web app: `VITE_LOCATION_API_URL`, `VITE_API_BASE_URL` |
+| `server/.env.example` | API: mode, port, CORS, database, Redis, JWT, encryption, push, AI |
 
-## 🔗 Connect
+Copy each example to `.env` locally. `.env` files are git-ignored. Never commit secrets.
+
+## Demo mode vs production mode
+
+- `APP_MODE=demo` (default): the UI shows clearly labelled sample data. Future API seeds
+  use synthetic records only.
+- `APP_MODE=production`: requires `NODE_ENV=production`, refuses demo seed data and
+  requires real secrets. No public deployment without owner approval.
+
+## Connect
 
 - [LinkedIn — Devanshu Raut](https://www.linkedin.com/in/devanshu-raut-632167334/)
-
-## 📄 License
-
-MIT © 2026 Devanshu Raut
+- License: MIT

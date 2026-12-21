@@ -1,0 +1,976 @@
+// PULSE CONNECT — PostgreSQL data model (Prisma ORM 7)
+// Connection URL lives in server/prisma.config.ts (DATABASE_URL).
+// Design notes, indexes and transaction rules are in docs/DATABASE.md.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum UserStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+  UNDISCLOSED
+}
+
+enum BloodGroup {
+  A_POS
+  A_NEG
+  B_POS
+  B_NEG
+  AB_POS
+  AB_NEG
+  O_POS
+  O_NEG
+  BOMBAY_HH
+  RH_NULL
+  RARE_PHENOTYPE
+  UNKNOWN
+}
+
+enum ComponentCode {
+  WHOLE_BLOOD
+  PACKED_RBC
+  PLATELETS
+  PLASMA
+  CRYOPRECIPITATE
+}
+
+enum AvailabilityStatus {
+  AVAILABLE
+  UNAVAILABLE
+  DO_NOT_DISTURB
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+  REJECTED
+  EXPIRED
+}
+
+enum VerificationSubject {
+  USER_EMAIL
+  USER_PHONE
+  DONOR
+  HOSPITAL
+  BLOOD_BANK
+}
+
+enum OtpPurpose {
+  EMAIL_VERIFICATION
+  PHONE_VERIFICATION
+  PASSWORD_RESET
+  LOGIN
+}
+
+enum ConsentType {
+  DATA_PROCESSING
+  LOCATION_SHARING
+  EMERGENCY_CONTACT
+  NOTIFICATIONS
+}
+
+enum RequestType {
+  STANDARD
+  SOS
+}
+
+enum RequestPriority {
+  NORMAL
+  URGENT
+  CRITICAL
+}
+
+enum RequestStatus {
+  SUBMITTED
+  VALIDATED
+  MATCHING
+  DONORS_NOTIFIED
+  DONOR_RESPONDED
+  ESCALATED
+  HOSPITAL_CONFIRMED
+  FULFILLED
+  CANCELLED
+  EXPIRED
+}
+
+enum TimelineEventType {
+  SUBMITTED
+  VALIDATED
+  DUPLICATE_CHECKED
+  HOSPITAL_VERIFIED
+  MATCHING_STARTED
+  DONORS_NOTIFIED
+  DONOR_ACCEPTED
+  DONOR_DECLINED
+  BACKUP_ACTIVATED
+  NOTIFICATION_FAILED
+  NOTIFICATION_RETRIED
+  ESCALATED
+  HOSPITAL_CONFIRMED
+  CANCELLED
+  FULFILLED
+  ADMIN_REVIEWED
+}
+
+enum MatchStatus {
+  CANDIDATE
+  NOTIFIED
+  ACCEPTED
+  DECLINED
+  EXPIRED
+  BACKUP_QUEUED
+  CANCELLED
+}
+
+enum ResponseType {
+  ACCEPT
+  DECLINE
+}
+
+enum NotificationChannel {
+  IN_APP
+  PUSH
+  SMS
+  EMAIL
+}
+
+enum NotificationStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  FAILED
+  READ
+}
+
+enum DevicePlatform {
+  ANDROID
+  IOS
+  WEB
+}
+
+enum InventoryStatus {
+  AVAILABLE
+  RESERVED
+  ISSUED
+  IN_TRANSIT
+  TRANSFERRED
+  DISCARDED
+  EXPIRED
+}
+
+enum ScreeningStatus {
+  PENDING
+  PASSED
+  FAILED
+  NOT_REQUIRED
+}
+
+enum ReservationStatus {
+  ACTIVE
+  FULFILLED
+  RELEASED
+  CANCELLED
+  EXPIRED
+}
+
+enum TransferStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  DISPATCHED
+  RECEIVED
+  CANCELLED
+}
+
+enum FlagSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum FlagStatus {
+  OPEN
+  UNDER_REVIEW
+  CLEARED_FALSE_POSITIVE
+  CONFIRMED
+  ESCALATED
+}
+
+enum PredictionScope {
+  CITY
+  DISTRICT
+  STATE
+  HOSPITAL
+  BLOOD_BANK
+}
+
+enum PredictionDataSource {
+  REAL
+  HISTORICAL
+  SYNTHETIC
+}
+
+enum DonationStatus {
+  SCHEDULED
+  COMPLETED
+  DEFERRED
+  CANCELLED
+  NO_SHOW
+}
+
+enum CampaignStatus {
+  PLANNED
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum CampaignRegistrationStatus {
+  REGISTERED
+  ATTENDED
+  CANCELLED
+  NO_SHOW
+}
+
+// ---------------------------------------------------------------------------
+// Identity, roles and sessions
+// ---------------------------------------------------------------------------
+
+model User {
+  id               String     @id @default(uuid(7)) @db.Uuid
+  email            String?    @unique @db.VarChar(254)
+  phone            String?    @unique @db.VarChar(20)
+  passwordHash     String?    @db.VarChar(255)
+  fullName         String     @db.VarChar(120)
+  status           UserStatus @default(PENDING_VERIFICATION)
+  emailVerifiedAt  DateTime?
+  phoneVerifiedAt  DateTime?
+  lastLoginAt      DateTime?
+  failedLoginCount Int        @default(0)
+  lockedUntil      DateTime?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+  deletedAt        DateTime?
+
+  roles                 UserRole[]
+  refreshTokens         RefreshToken[]
+  otpCodes              OtpCode[]
+  donorProfile          Donor?
+  patientProfile        Patient?
+  hospitalStaff         HospitalStaff[]
+  bloodBankStaff        BloodBankStaff[]
+  hospitalsCreated      Hospital[]            @relation("HospitalCreatedBy")
+  hospitalsVerified     Hospital[]            @relation("HospitalVerifiedBy")
+  bloodBanksCreated     BloodBank[]           @relation("BloodBankCreatedBy")
+  bloodBanksVerified    BloodBank[]           @relation("BloodBankVerifiedBy")
+  verificationsSubmitted VerificationRecord[] @relation("VerificationSubmittedBy")
+  verificationsReviewed VerificationRecord[]  @relation("VerificationReviewer")
+  requestsCreated       BloodRequest[]        @relation("RequestCreatedBy")
+  reservationsCreated   Reservation[]         @relation("ReservationReservedBy")
+  transfersRequested    Transfer[]            @relation("TransferRequestedBy")
+  transfersApproved     Transfer[]            @relation("TransferApprovedBy")
+  inventoryUnitsCreated InventoryUnit[]       @relation("InventoryCreatedBy")
+  notifications         Notification[]
+  pushDevices           PushDevice[]
+  trustFlagsRaised      TrustFlag[]           @relation("TrustFlagSubject")
+  trustFlagsReviewed    TrustFlag[]           @relation("TrustFlagReviewer")
+  donationsVerified     DonationRecord[]      @relation("DonationVerifiedBy")
+  campaignsCreated      DonationCampaign[]    @relation("CampaignCreatedBy")
+  auditLogs             AuditLog[]            @relation("AuditActor")
+
+  @@index([status])
+}
+
+model Role {
+  id          Int              @id @default(autoincrement())
+  code        String           @unique @db.VarChar(40)
+  name        String           @db.VarChar(80)
+  description String?          @db.VarChar(240)
+  createdAt   DateTime         @default(now())
+  permissions RolePermission[]
+  users       UserRole[]
+}
+
+model Permission {
+  id          Int              @id @default(autoincrement())
+  code        String           @unique @db.VarChar(80)
+  description String?          @db.VarChar(240)
+  roles       RolePermission[]
+}
+
+model RolePermission {
+  roleId       Int
+  permissionId Int
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+}
+
+model UserRole {
+  userId     String   @db.Uuid
+  roleId     Int
+  assignedAt DateTime @default(now())
+  assignedBy String?  @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@index([roleId])
+}
+
+model RefreshToken {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  userId       String    @db.Uuid
+  tokenHash    String    @unique @db.VarChar(255)
+  familyId     String    @db.Uuid
+  userAgent    String?   @db.VarChar(255)
+  ipHash       String?   @db.VarChar(64)
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?   @db.Uuid
+  createdAt    DateTime  @default(now())
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([familyId])
+  @@index([expiresAt])
+}
+
+model OtpCode {
+  id              String     @id @default(uuid(7)) @db.Uuid
+  userId          String?    @db.Uuid
+  destinationHash String     @db.VarChar(64)
+  purpose         OtpPurpose
+  codeHash        String     @db.VarChar(255)
+  expiresAt       DateTime
+  consumedAt      DateTime?
+  attempts        Int        @default(0)
+  createdAt       DateTime   @default(now())
+  user            User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([destinationHash, purpose, createdAt])
+  @@index([expiresAt])
+}
+
+model VerificationRecord {
+  id                  String              @id @default(uuid(7)) @db.Uuid
+  subjectType         VerificationSubject
+  // Polymorphic reference: User.id, Donor.id, Hospital.id or BloodBank.id.
+  // Not a foreign key on purpose; enforced in the service layer.
+  subjectId           String              @db.Uuid
+  status              VerificationStatus  @default(PENDING)
+  documentType        String?             @db.VarChar(80)
+  documentRefEncrypted String?            @db.Text
+  submittedById       String?             @db.Uuid
+  reviewedById        String?             @db.Uuid
+  reviewNotes         String?             @db.VarChar(1000)
+  submittedAt         DateTime            @default(now())
+  reviewedAt          DateTime?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  submittedBy         User?               @relation("VerificationSubmittedBy", fields: [submittedById], references: [id], onDelete: SetNull)
+  reviewedBy          User?               @relation("VerificationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([subjectType, subjectId, status])
+  @@index([status, submittedAt])
+}
+
+// ---------------------------------------------------------------------------
+// Donors, patients and care organisations
+// ---------------------------------------------------------------------------
+
+model Donor {
+  id                 String             @id @default(uuid(7)) @db.Uuid
+  userId             String             @unique @db.Uuid
+  bloodGroup         BloodGroup         @default(UNKNOWN)
+  dateOfBirth        DateTime?          @db.Date
+  weightKg           Decimal?           @db.Decimal(5, 2)
+  gender             Gender?
+  availability       AvailabilityStatus @default(UNAVAILABLE)
+  lastDonationDate   DateTime?          @db.Date
+  selfDeclaredHealthy Boolean           @default(false)
+  eligibilityCheckedAt DateTime?
+  searchRadiusKm     Int                @default(10)
+  state              String?            @db.VarChar(80)
+  district           String?            @db.VarChar(80)
+  tehsil             String?            @db.VarChar(80)
+  // Coarse area label only. Full address is stored encrypted and never shown to requesters.
+  approxArea         String?            @db.VarChar(120)
+  addressEncrypted   String?            @db.Text
+  approxLatitude     Decimal?           @db.Decimal(8, 5)
+  approxLongitude    Decimal?           @db.Decimal(8, 5)
+  geohash            String?            @db.VarChar(12)
+  verificationStatus VerificationStatus @default(UNVERIFIED)
+  notifyEmail        Boolean            @default(true)
+  notifyPush         Boolean            @default(true)
+  notifySms          Boolean            @default(false)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  user                  User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  consents              ConsentRecord[]
+  matches               DonorMatch[]
+  responses             DonorResponse[]
+  donations             DonationRecord[]
+  campaignRegistrations CampaignRegistration[]
+
+  @@index([bloodGroup, availability, verificationStatus])
+  @@index([geohash])
+  @@index([state, district])
+}
+
+model ConsentRecord {
+  id        String      @id @default(uuid(7)) @db.Uuid
+  donorId   String      @db.Uuid
+  type      ConsentType
+  version   String      @db.VarChar(20)
+  granted   Boolean
+  grantedAt DateTime    @default(now())
+  revokedAt DateTime?
+  ipHash    String?     @db.VarChar(64)
+  createdAt DateTime    @default(now())
+  donor     Donor       @relation(fields: [donorId], references: [id], onDelete: Cascade)
+
+  @@index([donorId, type, grantedAt])
+}
+
+model Patient {
+  id                      String      @id @default(uuid(7)) @db.Uuid
+  userId                  String      @unique @db.Uuid
+  fullName                String      @db.VarChar(120)
+  bloodGroup              BloodGroup?
+  dateOfBirth             DateTime?   @db.Date
+  gender                  Gender?
+  emergencyContactEncrypted String?   @db.Text
+  createdAt               DateTime    @default(now())
+  updatedAt               DateTime    @updatedAt
+
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requests     BloodRequest[]
+}
+
+model Hospital {
+  id                 String             @id @default(uuid(7)) @db.Uuid
+  name               String             @db.VarChar(160)
+  registrationNumber String             @unique @db.VarChar(80)
+  type               String             @default("HOSPITAL") @db.VarChar(40)
+  phone              String             @db.VarChar(20)
+  email              String?            @db.VarChar(254)
+  state              String             @db.VarChar(80)
+  district           String             @db.VarChar(80)
+  city               String             @db.VarChar(80)
+  area               String?            @db.VarChar(120)
+  addressEncrypted   String?            @db.Text
+  latitude           Decimal?           @db.Decimal(9, 6)
+  longitude          Decimal?           @db.Decimal(9, 6)
+  verificationStatus VerificationStatus @default(PENDING)
+  verifiedAt         DateTime?
+  verifiedById       String?            @db.Uuid
+  createdById        String?            @db.Uuid
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  verifiedBy     User?             @relation("HospitalVerifiedBy", fields: [verifiedById], references: [id], onDelete: SetNull)
+  createdBy      User?             @relation("HospitalCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  staff          HospitalStaff[]
+  bloodBanks     BloodBank[]
+  requests       BloodRequest[]
+  transferReceipts Transfer[]      @relation("TransferReceivingHospital")
+  donations      DonationRecord[]
+  campaigns      DonationCampaign[] @relation("CampaignOrganizerHospital")
+
+  @@index([state, district, city])
+  @@index([verificationStatus])
+}
+
+model HospitalStaff {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  userId     String   @db.Uuid
+  hospitalId String   @db.Uuid
+  staffRole  String   @default("COORDINATOR") @db.VarChar(60)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hospital   Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, hospitalId])
+  @@index([hospitalId, isActive])
+}
+
+model BloodBank {
+  id                 String             @id @default(uuid(7)) @db.Uuid
+  name               String             @db.VarChar(160)
+  licenseNumber      String             @unique @db.VarChar(80)
+  hospitalId         String?            @db.Uuid
+  phone              String             @db.VarChar(20)
+  email              String?            @db.VarChar(254)
+  state              String             @db.VarChar(80)
+  district           String             @db.VarChar(80)
+  city               String             @db.VarChar(80)
+  area               String?            @db.VarChar(120)
+  addressEncrypted   String?            @db.Text
+  latitude           Decimal?           @db.Decimal(9, 6)
+  longitude          Decimal?           @db.Decimal(9, 6)
+  verificationStatus VerificationStatus @default(PENDING)
+  verifiedAt         DateTime?
+  verifiedById       String?            @db.Uuid
+  createdById        String?            @db.Uuid
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  hospital          Hospital?         @relation(fields: [hospitalId], references: [id], onDelete: SetNull)
+  verifiedBy        User?             @relation("BloodBankVerifiedBy", fields: [verifiedById], references: [id], onDelete: SetNull)
+  createdBy         User?             @relation("BloodBankCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  staff             BloodBankStaff[]
+  inventoryUnits    InventoryUnit[]
+  reservations      Reservation[]
+  outgoingTransfers Transfer[]        @relation("TransferFromBloodBank")
+  incomingTransfers Transfer[]        @relation("TransferToBloodBank")
+  donations         DonationRecord[]
+  campaigns         DonationCampaign[] @relation("CampaignOrganizerBloodBank")
+
+  @@index([state, district, city])
+  @@index([verificationStatus])
+}
+
+model BloodBankStaff {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  userId      String    @db.Uuid
+  bloodBankId String    @db.Uuid
+  staffRole   String    @default("COORDINATOR") @db.VarChar(60)
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bloodBank   BloodBank @relation(fields: [bloodBankId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bloodBankId])
+  @@index([bloodBankId, isActive])
+}
+
+// ---------------------------------------------------------------------------
+// Blood requests, SOS, matching and notifications
+// ---------------------------------------------------------------------------
+
+model BloodRequest {
+  id                     String          @id @default(uuid(7)) @db.Uuid
+  code                   String          @unique @db.VarChar(20)
+  type                   RequestType     @default(STANDARD)
+  priority               RequestPriority @default(NORMAL)
+  status                 RequestStatus   @default(SUBMITTED)
+  bloodGroup             BloodGroup
+  component              ComponentCode
+  unitsRequired          Int
+  unitsFulfilled         Int             @default(0)
+  // Visible only to hospital staff and the requester, never to donors.
+  patientName            String          @db.VarChar(120)
+  patientAge             Int?
+  patientGender          Gender?
+  hospitalId             String?         @db.Uuid
+  // Captured when the hospital is not yet in the verified directory.
+  hospitalNameSnapshot   String?         @db.VarChar(160)
+  requestedById          String          @db.Uuid
+  patientId              String?         @db.Uuid
+  contactPhoneEncrypted  String?         @db.Text
+  state                  String          @db.VarChar(80)
+  district               String          @db.VarChar(80)
+  city                   String?         @db.VarChar(80)
+  area                   String?         @db.VarChar(120)
+  latitude               Decimal?        @db.Decimal(9, 6)
+  longitude              Decimal?        @db.Decimal(9, 6)
+  searchRadiusKm         Int             @default(10)
+  neededBy               DateTime?
+  idempotencyKey         String?         @unique @db.VarChar(64)
+  isDuplicateSuspect     Boolean         @default(false)
+  duplicateOfId          String?         @db.Uuid
+  cancelledReason        String?         @db.VarChar(500)
+  closedAt               DateTime?
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+
+  hospital     Hospital?              @relation(fields: [hospitalId], references: [id], onDelete: SetNull)
+  requestedBy  User                   @relation("RequestCreatedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  patient      Patient?               @relation(fields: [patientId], references: [id], onDelete: SetNull)
+  duplicateOf  BloodRequest?          @relation("DuplicateOf", fields: [duplicateOfId], references: [id], onDelete: SetNull)
+  duplicates   BloodRequest[]         @relation("DuplicateOf")
+  matches      DonorMatch[]
+  timeline     RequestTimelineEntry[]
+  reservations Reservation[]
+  notifications Notification[]
+  trustFlags   TrustFlag[]
+
+  @@index([status, priority, createdAt])
+  @@index([bloodGroup, component, status])
+  @@index([hospitalId, status])
+  @@index([state, district, status])
+  @@index([requestedById, createdAt])
+}
+
+model RequestTimelineEntry {
+  id        String            @id @default(uuid(7)) @db.Uuid
+  requestId String            @db.Uuid
+  type      TimelineEventType
+  message   String            @db.VarChar(500)
+  actorId   String?           @db.Uuid
+  actorRole String?           @db.VarChar(40)
+  metadata  Json?
+  createdAt DateTime          @default(now())
+  request   BloodRequest      @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([requestId, createdAt])
+}
+
+model DonorMatch {
+  id                String      @id @default(uuid(7)) @db.Uuid
+  requestId         String      @db.Uuid
+  donorId           String      @db.Uuid
+  wave              Int         @default(1)
+  rank              Int?
+  score             Decimal?    @db.Decimal(6, 3)
+  distanceKm        Decimal?    @db.Decimal(6, 2)
+  compatibilityNote String?     @db.VarChar(200)
+  status            MatchStatus @default(CANDIDATE)
+  notifiedAt        DateTime?
+  respondedAt       DateTime?
+  expiresAt         DateTime?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  request  BloodRequest   @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  donor    Donor          @relation(fields: [donorId], references: [id], onDelete: Cascade)
+  response DonorResponse?
+
+  @@unique([requestId, donorId])
+  @@index([requestId, status, rank])
+  @@index([donorId, status])
+}
+
+model DonorResponse {
+  id        String               @id @default(uuid(7)) @db.Uuid
+  matchId   String               @unique @db.Uuid
+  donorId   String               @db.Uuid
+  response  ResponseType
+  reason    String?              @db.VarChar(300)
+  channel   NotificationChannel?
+  createdAt DateTime             @default(now())
+  match     DonorMatch           @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  donor     Donor                @relation(fields: [donorId], references: [id], onDelete: Cascade)
+
+  @@index([donorId, createdAt])
+}
+
+model Notification {
+  id                String             @id @default(uuid(7)) @db.Uuid
+  userId            String             @db.Uuid
+  channel           NotificationChannel
+  type              String             @db.VarChar(60)
+  title             String             @db.VarChar(140)
+  body              String             @db.VarChar(600)
+  data              Json?
+  status            NotificationStatus @default(QUEUED)
+  relatedRequestId  String?            @db.Uuid
+  dedupeKey         String?            @unique @db.VarChar(120)
+  providerMessageId String?            @db.VarChar(120)
+  attemptCount      Int                @default(0)
+  lastError         String?            @db.VarChar(500)
+  nextAttemptAt     DateTime?
+  sentAt            DateTime?
+  deliveredAt       DateTime?
+  readAt            DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  request BloodRequest? @relation(fields: [relatedRequestId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status, createdAt])
+  @@index([status, nextAttemptAt])
+}
+
+model PushDevice {
+  id         String         @id @default(uuid(7)) @db.Uuid
+  userId     String         @db.Uuid
+  token      String         @unique @db.VarChar(255)
+  platform   DevicePlatform
+  isActive   Boolean        @default(true)
+  lastSeenAt DateTime       @default(now())
+  createdAt  DateTime       @default(now())
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
+}
+
+// ---------------------------------------------------------------------------
+// Inventory, reservations and transfers
+// ---------------------------------------------------------------------------
+
+model BloodComponent {
+  id             Int            @id @default(autoincrement())
+  code           ComponentCode  @unique
+  name           String         @unique @db.VarChar(60)
+  description    String?        @db.VarChar(300)
+  shelfLifeDays  Int
+  storageNote    String?        @db.VarChar(120)
+  isActive       Boolean        @default(true)
+  inventoryUnits InventoryUnit[]
+  predictions    Prediction[]
+  donations      DonationRecord[]
+
+  @@map("blood_components")
+}
+
+model InventoryUnit {
+  id                   String          @id @default(uuid(7)) @db.Uuid
+  unitCode             String          @unique @db.VarChar(40)
+  bloodBankId          String          @db.Uuid
+  componentId          Int
+  bloodGroup           BloodGroup
+  collectionDate       DateTime        @db.Date
+  expiryDate           DateTime        @db.Date
+  status               InventoryStatus @default(AVAILABLE)
+  screeningStatus      ScreeningStatus @default(PENDING)
+  storageLocation      String?         @db.VarChar(80)
+  reservedForRequestId String?         @db.Uuid
+  createdById          String?         @db.Uuid
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  bloodBank    BloodBank     @relation(fields: [bloodBankId], references: [id], onDelete: Restrict)
+  component    BloodComponent @relation(fields: [componentId], references: [id], onDelete: Restrict)
+  createdBy    User?         @relation("InventoryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  reservations Reservation[]
+  transferItem TransferItem?
+
+  @@index([bloodBankId, componentId, bloodGroup, status])
+  @@index([expiryDate, status])
+  @@index([status, bloodGroup])
+}
+
+model Reservation {
+  id              String            @id @default(uuid(7)) @db.Uuid
+  inventoryUnitId String            @db.Uuid
+  requestId       String?           @db.Uuid
+  bloodBankId     String            @db.Uuid
+  reservedById    String            @db.Uuid
+  status          ReservationStatus @default(ACTIVE)
+  expiresAt       DateTime
+  releasedAt      DateTime?
+  fulfilledAt     DateTime?
+  notes           String?           @db.VarChar(300)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  inventoryUnit InventoryUnit @relation(fields: [inventoryUnitId], references: [id], onDelete: Restrict)
+  request       BloodRequest? @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  bloodBank     BloodBank     @relation(fields: [bloodBankId], references: [id], onDelete: Restrict)
+  reservedBy    User          @relation("ReservationReservedBy", fields: [reservedById], references: [id], onDelete: Restrict)
+
+  @@index([bloodBankId, status])
+  @@index([requestId, status])
+  @@index([inventoryUnitId, status])
+  @@index([status, expiresAt])
+}
+
+model Transfer {
+  id              String         @id @default(uuid(7)) @db.Uuid
+  code            String         @unique @db.VarChar(24)
+  fromBloodBankId String         @db.Uuid
+  toBloodBankId   String?        @db.Uuid
+  toHospitalId    String?        @db.Uuid
+  requestedById   String         @db.Uuid
+  approvedById    String?        @db.Uuid
+  status          TransferStatus @default(REQUESTED)
+  rejectedReason  String?        @db.VarChar(300)
+  dispatchNote    String?        @db.VarChar(300)
+  dispatchedAt    DateTime?
+  receivedAt      DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  fromBloodBank BloodBank      @relation("TransferFromBloodBank", fields: [fromBloodBankId], references: [id], onDelete: Restrict)
+  toBloodBank   BloodBank?     @relation("TransferToBloodBank", fields: [toBloodBankId], references: [id], onDelete: Restrict)
+  toHospital    Hospital?      @relation("TransferReceivingHospital", fields: [toHospitalId], references: [id], onDelete: Restrict)
+  requestedBy   User           @relation("TransferRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  approvedBy    User?          @relation("TransferApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  items         TransferItem[]
+
+  @@index([fromBloodBankId, status])
+  @@index([toBloodBankId, status])
+  @@index([toHospitalId, status])
+}
+
+model TransferItem {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  transferId      String    @db.Uuid
+  inventoryUnitId String    @unique @db.Uuid
+  receivedAt      DateTime?
+  transfer        Transfer  @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  inventoryUnit   InventoryUnit @relation(fields: [inventoryUnitId], references: [id], onDelete: Restrict)
+
+  @@index([transferId])
+}
+
+// ---------------------------------------------------------------------------
+// TrustGuard, audit, donations and campaigns
+// ---------------------------------------------------------------------------
+
+model TrustFlag {
+  id           String      @id @default(uuid(7)) @db.Uuid
+  requestId    String?     @db.Uuid
+  userId       String?     @db.Uuid
+  rule         String      @db.VarChar(60)
+  severity     FlagSeverity @default(MEDIUM)
+  score        Decimal?    @db.Decimal(5, 3)
+  status       FlagStatus  @default(OPEN)
+  details      Json?
+  reviewedById String?     @db.Uuid
+  reviewNotes  String?     @db.VarChar(600)
+  reviewedAt   DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  request    BloodRequest? @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  user       User?         @relation("TrustFlagSubject", fields: [userId], references: [id], onDelete: SetNull)
+  reviewedBy User?         @relation("TrustFlagReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([status, severity, createdAt])
+  @@index([requestId])
+  @@index([userId])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  actorId     String?  @db.Uuid
+  actorRole   String?  @db.VarChar(40)
+  action      String   @db.VarChar(80)
+  entityType  String   @db.VarChar(60)
+  entityId    String?  @db.VarChar(64)
+  ipHash      String?  @db.VarChar(64)
+  userAgent   String?  @db.VarChar(255)
+  traceId     String?  @db.VarChar(64)
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  actor       User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
+  @@index([createdAt])
+}
+
+model DonationRecord {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  donorId        String         @db.Uuid
+  bloodBankId    String?        @db.Uuid
+  hospitalId     String?        @db.Uuid
+  componentId    Int?
+  bloodGroup     BloodGroup
+  units          Int            @default(1)
+  status         DonationStatus @default(SCHEDULED)
+  scheduledAt    DateTime?
+  donatedAt      DateTime?
+  deferralReason String?        @db.VarChar(300)
+  verifiedById   String?        @db.Uuid
+  certificateCode String?       @unique @db.VarChar(40)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  donor       Donor           @relation(fields: [donorId], references: [id], onDelete: Cascade)
+  bloodBank   BloodBank?      @relation(fields: [bloodBankId], references: [id], onDelete: SetNull)
+  hospital    Hospital?       @relation(fields: [hospitalId], references: [id], onDelete: SetNull)
+  component   BloodComponent? @relation(fields: [componentId], references: [id], onDelete: SetNull)
+  verifiedBy  User?           @relation("DonationVerifiedBy", fields: [verifiedById], references: [id], onDelete: SetNull)
+
+  @@index([donorId, donatedAt])
+  @@index([bloodBankId, status])
+}
+
+model DonationCampaign {
+  id                    String         @id @default(uuid(7)) @db.Uuid
+  title                 String         @db.VarChar(140)
+  description           String?        @db.Text
+  organizerBloodBankId  String?        @db.Uuid
+  organizerHospitalId   String?        @db.Uuid
+  createdById           String         @db.Uuid
+  state                 String         @db.VarChar(80)
+  district              String         @db.VarChar(80)
+  city                  String         @db.VarChar(80)
+  venue                 String         @db.VarChar(160)
+  startsAt              DateTime
+  endsAt                DateTime
+  targetUnits           Int
+  status                CampaignStatus @default(PLANNED)
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  organizerBloodBank BloodBank?             @relation("CampaignOrganizerBloodBank", fields: [organizerBloodBankId], references: [id], onDelete: SetNull)
+  organizerHospital  Hospital?              @relation("CampaignOrganizerHospital", fields: [organizerHospitalId], references: [id], onDelete: SetNull)
+  createdBy          User                   @relation("CampaignCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  registrations      CampaignRegistration[]
+
+  @@index([state, district, startsAt])
+  @@index([status, startsAt])
+}
+
+model CampaignRegistration {
+  id         String                     @id @default(uuid(7)) @db.Uuid
+  campaignId String                     @db.Uuid
+  donorId    String                     @db.Uuid
+  status     CampaignRegistrationStatus @default(REGISTERED)
+  createdAt  DateTime                   @default(now())
+  updatedAt  DateTime                   @updatedAt
+  campaign   DonationCampaign           @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  donor      Donor                      @relation(fields: [donorId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, donorId])
+  @@index([donorId])
+}
+
+// ---------------------------------------------------------------------------
+// Prediction and analytics output
+// ---------------------------------------------------------------------------
+
+model Prediction {
+  id               String               @id @default(uuid(7)) @db.Uuid
+  scope            PredictionScope
+  // City / district / state name, or the id of a hospital / blood bank.
+  scopeRef         String?              @db.VarChar(120)
+  bloodGroup       BloodGroup?
+  componentId      Int?
+  horizonDays      Int
+  predictedUnits   Decimal              @db.Decimal(10, 2)
+  shortageRisk     Decimal?             @db.Decimal(5, 4)
+  confidence       Decimal?             @db.Decimal(5, 4)
+  dataSource       PredictionDataSource
+  modelVersion     String               @db.VarChar(40)
+  features         Json?
+  generatedForDate DateTime             @db.Date
+  createdAt        DateTime             @default(now())
+  component        BloodComponent?      @relation(fields: [componentId], references: [id], onDelete: SetNull)
+
+  @@index([scope, scopeRef, generatedForDate])
+  @@index([dataSource, generatedForDate])
+  @@index([componentId, bloodGroup])
+}

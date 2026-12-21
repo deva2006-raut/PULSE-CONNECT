@@ -1,0 +1,214 @@
+# PULSE CONNECT — Nine-Phase Roadmap
+
+Target: 5–7 months for one developer with AI assistance. Each phase ends with tests,
+docs and a short report. A phase is complete only when its acceptance checks pass.
+
+Legend: ✅ done · ⏳ next · ☐ planned
+
+---
+
+## PHASE 1 — Repository Audit and Architecture Foundation ✅
+
+Deliverables:
+
+- Repository audit (`docs/AUDIT.md`).
+- Architecture, database, API and security design docs.
+- `server/` Express + TypeScript scaffold with env validation, Helmet, CORS,
+  rate limit, request IDs, error handler, logger, `/api/v1/health`.
+- Prisma 7 schema for all 32 models, validated.
+- Docker Compose for local PostgreSQL 17 + Redis 7.
+- GitHub Actions CI (web lint/build, API schema/typecheck/tests).
+- `.env` files git-ignored. Work on branch `development`.
+
+Acceptance checks:
+
+- [x] `prisma validate` passes.
+- [x] API typecheck, build and tests pass (3 tests).
+- [x] Web `npm run build` and `npm run lint` still pass.
+- [x] API starts and `GET /api/v1/health` returns 200.
+- [x] No destructive change to the existing web app.
+
+Pending (carried to Phase 2): database migration execution, readiness check.
+
+---
+
+## PHASE 2 — Backend and Database ⏳
+
+Deliverables:
+
+- Start PostgreSQL + Redis with Docker Compose. First migration `init`.
+- Reference seed: roles, permissions, blood components, admin account (demo only).
+- Prisma client module, transaction helper, readiness endpoint (`/health/ready`).
+- Shared API plumbing: response DTO helpers, pagination, validation middleware,
+  OpenAPI generation at `/api/v1/docs`.
+- Request modules folder structure and first audit-log service.
+- Demo seed script (`APP_MODE=demo` only) with synthetic organisations and donors.
+
+Acceptance checks:
+
+- `prisma migrate dev` applies cleanly on a fresh database.
+- Readiness returns 503 when DB is down, 200 when up.
+- Migration can be rolled back and re-applied.
+- Tests cover seed idempotency and audit-log writes.
+
+---
+
+## PHASE 3 — Authentication and User Management ⏳
+
+Deliverables:
+
+- Register/login/refresh/logout, Argon2id passwords, rotating refresh tokens.
+- Roles: donor, patient/attendant, hospital staff, blood bank staff, admin.
+- RBAC middleware and permission seed.
+- Email/phone OTP verification (console/logger transport in demo, SMTP/SMS in production config).
+- Password reset flow. Login rate limit and lockout.
+- Donor profile, consent records, availability, notification preferences APIs.
+- Hospital and blood-bank verification submission + admin decision.
+- Web app: split `App.tsx` into feature modules, add typed API client, real auth screens
+  and route guards. Remove `@ts-nocheck`. Replace fake login only.
+
+Acceptance checks:
+
+- Auth tests: signup, login, refresh rotation, reuse detection, lockout, reset.
+- Authorization tests: each role cannot access other roles' endpoints.
+- Web build passes without `@ts-nocheck`.
+- `gitleaks`-style check: no secret in tracked files.
+
+---
+
+## PHASE 4 — SOS Emergency System and Donor Matching
+
+Deliverables:
+
+- SOS create/validate/dedupe/rate-limit, stored in database with timeline + audit.
+- Matching engine: ABO/Rh compatibility matrix, component rules, availability, consent,
+  verification, distance (haversine over coarse location/geohash), response history score.
+- Wave 1 notify → accept/decline → wave 2 backup activation → escalation.
+- Notification outbox records + BullMQ worker with retry/backoff. Push via FCM, in-app via Socket.IO.
+  Demo mode writes notifications without external calls.
+- Request cancel, complete, hospital/patient dashboards, admin SOS monitor.
+- Duplicate and abuse checks (TrustGuard base rules).
+- Web SOS screens connected to API with real-time updates.
+
+Acceptance checks:
+
+- End-to-end test: create SOS → matches created → notifications queued → donor accepts →
+  requester sees status → complete. Covers failure path with provider error and retry.
+- Compatibility matrix tests for all 8 groups × 5 components with reviewed rule source.
+- Duplicate SOS and rate limit tests.
+- No endpoint exposes exact donor location or patient phone to unauthorised roles.
+
+---
+
+## PHASE 5 — Hospital and Blood Bank Management
+
+Deliverables:
+
+- Hospital staff accounts and scoped dashboards; inventory visibility by permission.
+- Blood bank inventory units, expiry alerts, low-stock thresholds.
+- Reservation, release, fulfil flows with row-level locking.
+- Transfer request → approve/reject → dispatch → receive, for bank-to-bank and
+  bank-to-hospital. Traceability per unit.
+- Inventory audit history and reports.
+
+Acceptance checks:
+
+- Concurrent reservation test: one unit cannot be reserved twice.
+- Expiry sweep test marks expired units and raises alerts.
+- Transfer state machine tests including invalid transitions.
+- Audit log entry for every transition.
+
+---
+
+## PHASE 6 — Android Application
+
+Deliverables:
+
+- Expo React Native app for donors and requesters.
+- Login, push token registration, SOS form, donor alert with accept/decline, request tracking.
+- Background/foreground notification handling with FCM.
+- Demo builds via Expo Go / EAS free tier. Play Store publish only with user approval.
+
+Acceptance checks:
+
+- App talks to the same API with the donor role.
+- Push received on a test device in demo mode (logged) and via FCM test project.
+- Offline/retry state shown when network fails.
+
+---
+
+## PHASE 7 — AI Intelligence and Prediction
+
+Deliverables:
+
+- Python FastAPI service: assistant chat, form-field extraction, dashboard summaries.
+- Hindi, English, Marathi first-class; other languages best-effort via existing detection.
+- Safety filters: no diagnosis, no transfusion decisions, emergency referral.
+- Voice SOS pipeline: speech-to-text → extract fields → confirmation screen → manual fallback.
+- Demand forecasting, shortage risk, component demand, expiry risk models with
+  clear `REAL | HISTORICAL | SYNTHETIC` labelling.
+- Response-time analytics and city/hospital reports.
+
+Acceptance checks:
+
+- Assistant safety test set (diagnosis requests are refused).
+- Extraction accuracy test on a labelled synthetic set.
+- Predictions report data source and model version; synthetic results never shown as real.
+- Service unavailable → web falls back to form without errors.
+
+---
+
+## PHASE 8 — Advanced Features and Analytics
+
+Deliverables:
+
+- Live map: verified hospitals/banks, coarse donor clusters with consent, request markers,
+  privacy-preserving display.
+- Digital donor card, donation history, eligibility reminders.
+- Donation campaign planner and registrations.
+- Rescue Chain view of escalation history.
+- Admin command centre completion: user management, moderation, security monitor, reports.
+- Multilingual interface for main screens.
+
+Acceptance checks:
+
+- Map never renders exact donor coordinates.
+- Campaign and donor card APIs covered by tests.
+- Admin actions write audit rows.
+
+---
+
+## PHASE 9 — Complete Testing, Security and Launch Preparation
+
+Deliverables:
+
+- Playwright E2E for SOS, auth, inventory and admin flows.
+- Coverage targets: API services >= 80%, matching engine 100% of rules.
+- Security: dependency audit, SAST, secret scan, OWASP API Top 10 tests.
+- Load check on SOS creation and matching.
+- Deployment guide (staging), backups, monitoring, incident contact.
+- Pilot checklist for verified hospitals and blood banks; clinical review sign-off.
+
+Acceptance checks:
+
+- All CI jobs green.
+- No high/critical dependency or SAST findings open.
+- Staging demo with synthetic data only.
+- User approval recorded before any public deployment or paid service.
+
+---
+
+## Timeline estimate (solo developer, part-time)
+
+| Phase | Weeks | Notes |
+| --- | --- | --- |
+| 1 Audit and foundation | 1 | Done in this change |
+| 2 Backend and database | 2 | Needs Docker running locally |
+| 3 Auth and users | 3 | Includes web modular split |
+| 4 SOS and matching | 4 | Highest risk; largest test suite |
+| 5 Hospital and blood bank | 3 | |
+| 6 Android app | 3 | Parallel with 5 if time allows |
+| 7 AI and prediction | 4 | Needs labelled synthetic data |
+| 8 Advanced features | 3 | |
+| 9 Testing, security, launch prep | 4 | |
+| **Total** | **~27 weeks (6–7 months)** | Matches the 5–7 month target |
