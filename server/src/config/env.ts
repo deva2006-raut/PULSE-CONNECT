@@ -5,6 +5,11 @@ import { z } from 'zod'
 const optional = <T extends z.ZodType>(schema: T) =>
   z.preprocess(value => (value === '' || value === undefined ? undefined : value), schema)
 
+const postgresUrl = z
+  .string()
+  .min(1, 'must not be empty')
+  .regex(/^postgres(ql)?:\/\//, 'must start with postgresql:// or postgres://')
+
 const envSchema = z.object({
   NODE_ENV: optional(z.enum(['development', 'test', 'production']).default('development')),
   APP_MODE: optional(z.enum(['demo', 'production']).default('demo')),
@@ -21,6 +26,12 @@ const envSchema = z.object({
         .map(origin => origin.trim())
         .filter(Boolean),
     ),
+  // PostgreSQL connection string. Required: the API needs the database to start.
+  DATABASE_URL: optional(postgresUrl),
+  // Dedicated schema/database for integration tests. Never points at the dev data on purpose.
+  TEST_DATABASE_URL: optional(postgresUrl).optional(),
+  // Redis is optional until background jobs (Phase 4) are added.
+  REDIS_URL: optional(z.string().min(1)).optional(),
 })
 
 const parsed = envSchema.safeParse(process.env)

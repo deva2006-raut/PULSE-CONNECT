@@ -30,6 +30,21 @@ jobs:
         working-directory: server
     env:
       DATABASE_URL: postgresql://pulse:pulse_dev_password@localhost:5432/pulse_connect?schema=public
+      TEST_DATABASE_URL: postgresql://pulse:pulse_dev_password@localhost:5432/pulse_connect?schema=pulse_connect_test
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: pulse
+          POSTGRES_PASSWORD: pulse_dev_password
+          POSTGRES_DB: pulse_connect
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pulse -d pulse_connect"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -39,5 +54,8 @@ jobs:
           cache-dependency-path: server/package-lock.json
       - run: npm ci
       - run: npm run prisma:validate
+      - run: npm run prisma:generate
       - run: npm run typecheck
+      - run: npm run docs:openapi
+      - run: git diff --exit-code -- ../docs/openapi.json
       - run: npm test

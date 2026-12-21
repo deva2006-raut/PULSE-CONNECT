@@ -15,14 +15,16 @@ smart matching, multilingual assistance and location-based search across India.
 | Path | What it is | Status |
 | --- | --- | --- |
 | `src/`, `public/`, `index.html`, `vite.config.ts` | React 19 + TypeScript + Vite web app | Existing demo UI (in-memory data, demo mode) |
-| `server/` | Node.js + Express 5 + TypeScript + Prisma 7 API | Phase 1 scaffold: health endpoint, tests, full database schema |
-| `docs/` | Audit, architecture, database, API, security, 9-phase roadmap, costs | Phase 1 |
+| `server/` | Node.js + Express 5 + TypeScript + Prisma 7 API | Phase 2: database connection, health/readiness, seed, OpenAPI docs |
+| `docs/` | Audit, architecture, database, API, security, 9-phase roadmap, costs | Phase 2 (OpenAPI JSON in `docs/openapi.json`) |
 | `docker-compose.yml` | Local PostgreSQL 17 + Redis 7 for development | Phase 1 |
-| `.github/workflows/ci.yml` | CI: web lint/build, API schema/typecheck/tests | Phase 1 |
+| `.github/workflows/ci.yml` | CI: web lint/build, API migrate, schema/typecheck/tests, OpenAPI diff check | Phase 2 |
 | `ai-service/`, `mobile/` | FastAPI AI service, Expo Android app | Planned (Phases 6–7) |
 
 Development branch: `development`. `main` holds the original demo UI.
 Phase 1 audit with the full findings: [`docs/AUDIT.md`](docs/AUDIT.md).
+Database setup, migrations and seed: [`docs/DATABASE.md`](docs/DATABASE.md).
+API reference and live docs: [`docs/API.md`](docs/API.md).
 Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md). Costs: [`docs/COSTS.md`](docs/COSTS.md).
 
 ## Tech stack
@@ -51,32 +53,38 @@ npm run lint
 
 ## Run the API
 
-Prerequisites: Node.js 22+, npm. Docker Desktop for the database in Phase 2.
+Prerequisites: Node.js 22+, npm, Docker Desktop (PostgreSQL 17 for local use).
 
 ```shell
+docker compose up -d          # from the repository root: PostgreSQL 17 + Redis 7
 cd server
 npm install
-cp .env.example .env
+cp .env.example .env          # local values only; never commit .env
+npm run prisma:generate
+npm run prisma:migrate:deploy # apply migrations
+npm run db:seed               # reference data + synthetic demo data (APP_MODE=demo)
 npm run typecheck
 npm test
-npm run dev       # http://127.0.0.1:4000/api/v1/health
+npm run dev                   # http://127.0.0.1:4000/api/v1/health
 ```
 
-Database (Phase 2):
+Phase 2 endpoints (live now):
 
-```shell
-docker compose up -d          # from the repository root
-cd server
-npm run prisma:validate
-npm run prisma:migrate
-```
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/v1/health` | Liveness plus real database status. Always 200; `status` is `ok` or `degraded`. |
+| `GET /api/v1/health/ready` | Readiness. 200 when the database answers, 503 when it does not. |
+| `GET /api/v1/docs` | OpenAPI 3.1 document. |
+
+Generated OpenAPI file: `docs/openapi.json`. Run `npm run docs:openapi` in `server/`
+after you change the API definition. CI fails when the file is out of date.
 
 ## Environment variables
 
 | File | Purpose |
 | --- | --- |
 | `.env.example` | Web app: `VITE_LOCATION_API_URL`, `VITE_API_BASE_URL` |
-| `server/.env.example` | API: mode, port, CORS, database, Redis, JWT, encryption, push, AI |
+| `server/.env.example` | API: mode, port, CORS, `DATABASE_URL`, `TEST_DATABASE_URL`, Redis, JWT, encryption, push, AI |
 
 Copy each example to `.env` locally. `.env` files are git-ignored. Never commit secrets.
 

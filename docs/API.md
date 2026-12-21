@@ -1,7 +1,8 @@
 # PULSE CONNECT — API Design
 
-Base path: `/api/v1`. JSON only. OpenAPI 3.1 document will be generated from Zod
-schemas and served at `/api/v1/docs` (Phase 2).
+Base path: `/api/v1`. JSON only. The OpenAPI 3.1 document is served live at
+`GET /api/v1/docs` (live in Phase 2). The same document is committed as
+[`docs/openapi.json`](openapi.json). Update it with `npm run docs:openapi` in `server/`.
 
 ## 1. Conventions
 
@@ -116,10 +117,20 @@ Flags are created by the service layer, not by clients. Admin review endpoints a
 - `GET /analytics/response-times`
 - Every response includes `dataSource: REAL | HISTORICAL | SYNTHETIC`.
 
-### Health (`/health`)
+### Health (`/health`) — live
 
-- `GET /health` — liveness (live now)
-- `GET /health/ready` — database + Redis readiness (Phase 2)
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/health` | Liveness plus real database status. Always returns 200 while the process runs. `status` is `ok` when the database answers, else `degraded`. `database` holds `{ status: "up" \| "down", latencyMs }`. |
+| GET | `/health/ready` | Readiness. 200 with `status: "ready"` when the database answers, 503 with `status: "not_ready"` when it does not. `checks.database` holds `{ status, latencyMs }`. |
+
+Redis readiness is planned for Phase 4, when the first background jobs arrive.
+
+### Docs (`/docs`) — live
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/docs` | Returns the OpenAPI 3.1 JSON document. |
 
 ## 3. Role-based access summary
 

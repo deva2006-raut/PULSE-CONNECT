@@ -95,7 +95,49 @@ IP addresses are never stored raw; only a keyed hash (`ipHash`).
 All multi-row writes use `prisma.$transaction` with the default serializable-safe
 row locking pattern. Retries are idempotent through unique keys.
 
-## 7. Reference data (seeded in Phase 2, not production records)
+## 7. Migrations, seed and tests (Phase 2)
+
+### Migrations
+
+- Location: `server/prisma/migrations/`. First migration: `20261221154920_init`.
+  It creates all 32 tables, 29 enums, indexes, foreign keys and constraints.
+- Apply on a new database: `npm run prisma:migrate:deploy` in `server/`.
+- Create a new migration after a schema change: `npm run prisma:migrate`.
+- Check status: `npm run prisma:migrate:status`.
+- Check drift: `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code`.
+- Never edit an applied migration. Never run `prisma migrate reset` on the development
+  schema `public`: it drops all data in that schema. Local dev credentials live in
+  `docker-compose.yml` and `.env` (both for local use only).
+- Rollback check: apply reset on the test schema only:
+  `DATABASE_URL='postgresql://pulse:pulse_dev_password@localhost:5432/pulse_connect?schema=pulse_connect_test' npx prisma migrate reset --force`.
+  The test schema is separate from development data.
+- Prisma 7 uses the `@prisma/adapter-pg` driver adapter. `createPrismaClient` in
+  `server/src/lib/prisma.ts` also sets the PostgreSQL `search_path` for the schema
+  in `DATABASE_URL`, so raw SQL and the generated client use the same schema.
+
+### Seed
+
+- Logic: `server/src/db/seed.ts`. CLI: `prisma/seed.ts`. Run: `npm run db:seed`.
+- Idempotent: every record uses a fixed UUID and an upsert.
+- Reference data (always): 15 permissions, 5 roles, 29 role-permission links,
+  5 blood components.
+- Demo data (only when `APP_MODE=demo`): 4 users, 2 donors, 1 patient, 1 hospital,
+  1 blood bank, 1 request (`DEMO-REQ-0001`), 1 donor match, 2 audit rows.
+  All demo emails use `@demo.pulse-connect.example`. All demo names start with
+  `[DEMO]`. Demo users have no password until Phase 3 auth arrives.
+- `APP_MODE=production` seeds reference data only and skips demo data.
+- Do not put real patient or donor data in seed files or tests.
+
+### Integration tests
+
+- Tests use their own schema, `pulse_connect_test` by default. Set `TEST_DATABASE_URL`
+  to override. The helper refuses to run on a missing or `public` schema.
+- Each test run resets only the test schema, then applies migrations.
+- `npm test` runs unit tests (`tests/health.test.ts`) and database integration
+  tests (`tests/integration/database.test.ts`).
+- CI runs a PostgreSQL 17 service container with the same setup.
+
+## 8. Reference data (seeded in Phase 2, not production records)
 
 - `Role`: DONOR, PATIENT, HOSPITAL_STAFF, BLOOD_BANK_STAFF, ADMIN.
 - `Permission`: resource.action codes such as `sos:create`, `sos:moderate`, `donor:read_own`,

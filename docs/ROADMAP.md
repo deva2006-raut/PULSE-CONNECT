@@ -32,24 +32,27 @@ Pending (carried to Phase 2): database migration execution, readiness check.
 
 ---
 
-## PHASE 2 — Backend and Database ⏳
+## PHASE 2 — Backend and Database ✅
 
 Deliverables:
 
-- Start PostgreSQL + Redis with Docker Compose. First migration `init`.
+- Start PostgreSQL + Redis with Docker Compose. First migration `init` (`20261221154920_init`).
 - Reference seed: roles, permissions, blood components, admin account (demo only).
-- Prisma client module, transaction helper, readiness endpoint (`/health/ready`).
-- Shared API plumbing: response DTO helpers, pagination, validation middleware,
-  OpenAPI generation at `/api/v1/docs`.
-- Request modules folder structure and first audit-log service.
+- Prisma client module, database health check, readiness endpoint (`/health/ready`).
+- OpenAPI 3.1 document at `/api/v1/docs`, exported to `docs/openapi.json` and checked in CI.
+- Audit-log service (`server/src/services/auditLog.ts`) with integration test.
 - Demo seed script (`APP_MODE=demo` only) with synthetic organisations and donors.
 
 Acceptance checks:
 
-- `prisma migrate dev` applies cleanly on a fresh database.
-- Readiness returns 503 when DB is down, 200 when up.
-- Migration can be rolled back and re-applied.
-- Tests cover seed idempotency and audit-log writes.
+- [x] `prisma migrate dev` / `migrate deploy` applies cleanly on a fresh database.
+- [x] Readiness returns 503 when DB is down, 200 when up.
+- [x] Migration rollback and re-apply verified on the isolated test schema.
+- [x] Tests cover seed idempotency and audit-log writes (17 tests pass).
+
+Deferred to later phases: response DTO helpers, pagination and validation middleware
+arrive with the first feature endpoints in Phase 3. Redis is not in the readiness
+check yet; add it in Phase 4 with the first background jobs.
 
 ---
 

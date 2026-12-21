@@ -3,11 +3,18 @@ import express, { type Express } from 'express'
 import { rateLimit } from 'express-rate-limit'
 import helmet from 'helmet'
 import { env } from './config/env.ts'
+import type { DatabaseCheck } from './lib/health.ts'
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.ts'
 import { requestId } from './middleware/requestId.ts'
-import { healthRouter } from './routes/health.ts'
+import { docsRouter } from './routes/docs.ts'
+import { createHealthRouter } from './routes/health.ts'
 
-export function createApp(): Express {
+export interface AppOptions {
+  // Tests can inject a database check. Production uses the real PostgreSQL check.
+  checkDatabase?: DatabaseCheck
+}
+
+export function createApp(options: AppOptions = {}): Express {
   const app = express()
 
   app.disable('x-powered-by')
@@ -41,7 +48,8 @@ export function createApp(): Express {
     )
   }
 
-  app.use('/api/v1/health', healthRouter)
+  app.use('/api/v1/health', createHealthRouter({ checkDatabase: options.checkDatabase }))
+  app.use('/api/v1/docs', docsRouter)
 
   app.use(notFoundHandler)
   app.use(errorHandler)
