@@ -42,6 +42,13 @@ const envSchema = z.object({
   JWT_REFRESH_SECRET: optional(secretString).optional(),
   ACCESS_TOKEN_TTL_MINUTES: optional(z.coerce.number().int().min(1).max(120).default(15)),
   REFRESH_TOKEN_TTL_DAYS: optional(z.coerce.number().int().min(1).max(365).default(30)),
+  // Phase 4: 32-byte AES-256-GCM key as 64 hex characters for sensitive fields at rest.
+  // Required in production. In development/test an ephemeral key is generated if empty.
+  FIELD_ENCRYPTION_KEY: optional(
+    z.string().regex(/^[0-9a-fA-F]{64}$/, 'must be 64 hex characters (32 bytes)'),
+  ).optional(),
+  // Per-user SOS creation limit. Defaults to 5 per hour as in docs/SECURITY.md.
+  SOS_CREATE_LIMIT_PER_HOUR: optional(z.coerce.number().int().min(1).max(1000).default(5)),
 })
 
 const parsed = envSchema.safeParse(process.env)
@@ -64,6 +71,10 @@ if (env.NODE_ENV === 'production' && (!env.JWT_ACCESS_SECRET || !env.JWT_REFRESH
   )
 }
 
+if (env.NODE_ENV === 'production' && !env.FIELD_ENCRYPTION_KEY) {
+  throw new Error('FIELD_ENCRYPTION_KEY is required in production (64 hex characters, 32 bytes).')
+}
+
 const ephemeralSecret = () => randomBytes(48).toString('base64url')
 const ephemeralAccess = !env.JWT_ACCESS_SECRET
 const ephemeralRefresh = !env.JWT_REFRESH_SECRET
@@ -82,3 +93,16 @@ export const authConfig = {
   refreshTokenTtlDays: env.REFRESH_TOKEN_TTL_DAYS,
   refreshTokenTtlMs: env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000,
 } as const
+
+const ephemeralEncryptionKey = !env.FIELD_ENCRYPTION_KEY
+if (ephemeralEncryptionKey && env.NODE_ENV !== 'test') {
+  logger.warn(
+    {},
+    'FIELD_ENCRYPTION_KEY is not set. Using an ephemeral key for this process; encrypted fields cannot be read after restart.',
+  )
+}
+
+// 32-byte key for AES-256-GCM field encryption (patient contact details).
+export const fieldEncryptionKey: Buffer = env.FIELD_ENCRYPTION_KEY
+  ? Buffer.from(env.FIELD_ENCRYPTION_KEY, 'hex')
+  : randomBytes(32)

@@ -119,7 +119,7 @@ row locking pattern. Retries are idempotent through unique keys.
 
 - Logic: `server/src/db/seed.ts`. CLI: `prisma/seed.ts`. Run: `npm run db:seed`.
 - Idempotent: every record uses a fixed UUID and an upsert.
-- Reference data (always): 17 permissions, 7 roles, 44 role-permission links,
+- Reference data (always): 20 permissions, 7 roles, 52 role-permission links,
   5 blood components. Roles: `DONOR`, `PATIENT`, `HOSPITAL_STAFF`, `HOSPITAL_ADMIN`,
   `BLOOD_BANK_STAFF`, `BLOOD_BANK_ADMIN`, `ADMIN` (Super Admin).
 - Demo data (only when `APP_MODE=demo`): 4 users, 2 donors, 1 patient, 1 hospital,
@@ -130,6 +130,16 @@ row locking pattern. Retries are idempotent through unique keys.
 - Phase 3 needs no schema migration. It uses the existing `User` (password hash, lock
   fields, status), `RefreshToken` (hash only, family, revocation, rotation link),
   `UserRole`, `Role`, `Permission`, `RolePermission` and `AuditLog` tables.
+- Phase 4 also needs no schema migration. It uses existing `BloodRequest`, `RequestTimelineEntry`,
+  `DonorMatch`, `DonorResponse`, `Notification`, `TrustFlag`, `ConsentRecord`, `Donor`, `Hospital`,
+  `HospitalStaff` and `AuditLog` tables, plus three new seeded permissions
+  (`matches.respond`, `requests.verify`, `requests.coordinate`). API lifecycle names map onto the
+  existing `RequestStatus` enum (see `docs/API.md`); the database `ESCALATED` status is shown as API
+  `MATCHING` with `escalated: true`. `BloodRequest.idempotencyKey` stores the caller's
+  `Idempotency-Key`; `BloodRequest.contactPhoneEncrypted` stores AES-256-GCM ciphertext
+  (`v1:iv:tag:cipher`).
+- Demo seed adds `LOCATION_SHARING` consent records for the two synthetic demo donors so the
+  matching filters can find them. All demo rows keep fixed UUIDs and upserts.
 - `APP_MODE=production` seeds reference data only and skips demo data.
 - Do not put real patient or donor data in seed files or tests.
 
@@ -138,10 +148,10 @@ row locking pattern. Retries are idempotent through unique keys.
 - Tests use their own schema, `pulse_connect_test` by default. Set `TEST_DATABASE_URL`
   to override. The helper refuses to run on a missing or `public` schema.
 - Each test run resets only the test schema, then applies migrations.
-- `npm test` runs unit tests (`tests/health.test.ts`, `tests/auth.unit.test.ts`)
-  and integration tests (`tests/integration/database.test.ts`,
-  `tests/integration/auth.test.ts`). Test files run one at a time because they share
-  one test schema.
+- `npm test` runs unit tests (`tests/health.test.ts`, `tests/auth.unit.test.ts`,
+  `tests/requests.unit.test.ts`) and integration tests (`tests/integration/database.test.ts`,
+  `tests/integration/auth.test.ts`, `tests/integration/sos.test.ts`). Test files run one
+  at a time because they share one test schema.
 - CI runs a PostgreSQL 17 service container with the same setup.
 
 ## 8. Reference data (seeded in Phase 2, not production records)
@@ -149,8 +159,14 @@ row locking pattern. Retries are idempotent through unique keys.
 - `Role`: DONOR, PATIENT, HOSPITAL_STAFF, HOSPITAL_ADMIN, BLOOD_BANK_STAFF,
   BLOOD_BANK_ADMIN, ADMIN (Super Admin).
 - `Permission`: resource.action codes such as `users.manage`, `requests.create`,
-  `donors.manage.self`, `hospital_staff.manage`, `bloodbank_staff.manage`,
-  `inventory.manage`, `transfers.manage`, `audit.read`.
+  `requests.read`, `requests.read.any`, `requests.cancel.own`, `requests.verify`,
+  `requests.coordinate`, `matches.respond`, `donors.manage.self`, `hospital_staff.manage`,
+  `bloodbank_staff.manage`, `inventory.manage`, `transfers.manage`, `audit.read`.
+  Seeded totals: 20 permissions, 7 roles, 52 role-permission links.
+- Phase 4 request lifecycle data lives in `BloodRequest`, `RequestTimelineEntry`, `DonorMatch`,
+  `DonorResponse`, `Notification` (status `QUEUED`, channel `IN_APP` only) and `TrustFlag`
+  (`DUPLICATE_REQUEST`). `DonorMatch` unique `(requestId, donorId)` and `DonorResponse.matchId`
+  unique enforce idempotent donor responses.
 - `BloodComponent`: WHOLE_BLOOD (35 days), PACKED_RBC (42), PLATELETS (5), PLASMA (365),
   CRYOPRECIPITATE (365). Shelf life values are configurable reference values and must be
   confirmed against local blood-bank SOPs before production use.

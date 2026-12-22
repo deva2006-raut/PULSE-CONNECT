@@ -41,6 +41,9 @@ const PERMISSIONS: ReadonlyArray<{ code: string; description: string }> = [
   { code: 'analytics.read', description: 'Read analytics and predictions.' },
   { code: 'hospital_staff.manage', description: 'Invite, deactivate and list staff of the own hospital.' },
   { code: 'bloodbank_staff.manage', description: 'Invite, deactivate and list staff of the own blood bank.' },
+  { code: 'matches.respond', description: 'Accept or decline a donor match offered to the own donor profile.' },
+  { code: 'requests.verify', description: 'Verify a hospital-linked blood request before matching starts.' },
+  { code: 'requests.coordinate', description: 'Start matching, escalate, confirm, fulfil, expire or cancel requests for the own hospital.' },
 ] as const
 
 const ROLES: ReadonlyArray<{
@@ -53,7 +56,7 @@ const ROLES: ReadonlyArray<{
     code: 'DONOR',
     name: 'Donor',
     description: 'Volunteer donor who can manage their own profile and respond to matches.',
-    permissions: ['donors.manage.self'],
+    permissions: ['donors.manage.self', 'matches.respond'],
   },
   {
     code: 'PATIENT',
@@ -68,6 +71,8 @@ const ROLES: ReadonlyArray<{
     permissions: [
       'requests.create',
       'requests.cancel.own',
+      'requests.verify',
+      'requests.coordinate',
       'hospitals.manage.own',
       'inventory.read',
       'transfers.manage',
@@ -81,6 +86,8 @@ const ROLES: ReadonlyArray<{
     permissions: [
       'requests.create',
       'requests.cancel.own',
+      'requests.verify',
+      'requests.coordinate',
       'hospitals.manage.own',
       'hospital_staff.manage',
       'inventory.read',
@@ -371,9 +378,10 @@ async function seedDemoData(client: PrismaClient, ids: DemoIdentity): Promise<No
     bloodGroup: BloodGroup
     availability: 'AVAILABLE' | 'UNAVAILABLE'
     consentId: string
+    locationConsentId: string
   }> = [
-    { userId: ids.donorOne.id, donorId: ids.donorOne.donorId, bloodGroup: 'O_NEG', availability: 'AVAILABLE', consentId: demoId(401) },
-    { userId: ids.donorTwo.id, donorId: ids.donorTwo.donorId, bloodGroup: 'B_POS', availability: 'AVAILABLE', consentId: demoId(402) },
+    { userId: ids.donorOne.id, donorId: ids.donorOne.donorId, bloodGroup: 'O_NEG', availability: 'AVAILABLE', consentId: demoId(401), locationConsentId: demoId(403) },
+    { userId: ids.donorTwo.id, donorId: ids.donorTwo.donorId, bloodGroup: 'B_POS', availability: 'AVAILABLE', consentId: demoId(402), locationConsentId: demoId(404) },
   ]
 
   for (const donor of donors) {
@@ -405,6 +413,17 @@ async function seedDemoData(client: PrismaClient, ids: DemoIdentity): Promise<No
         id: donor.consentId,
         donorId: donor.donorId,
         type: 'DATA_PROCESSING',
+        version: 'v1',
+        granted: true,
+      },
+    })
+    await client.consentRecord.upsert({
+      where: { id: donor.locationConsentId },
+      update: { granted: true },
+      create: {
+        id: donor.locationConsentId,
+        donorId: donor.donorId,
+        type: 'LOCATION_SHARING',
         version: 'v1',
         granted: true,
       },

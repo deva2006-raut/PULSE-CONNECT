@@ -1,0 +1,48 @@
+.sos-live{display:flex;flex-direction:column;gap:18px}
+.sos-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:20px;align-items:start}
+.sos-stack{display:flex;flex-direction:column;gap:20px;min-width:0}
+.sos-card{padding:22px}
+.sos-card h2{font:700 18px Manrope,sans-serif;color:#19303a;margin:0 0 8px}
+.sos-card h3{font:700 13px Manrope,sans-serif;color:#19303a;margin:0 0 6px}
+.sos-card-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.sos-muted{font-size:11px;color:#6f8188;line-height:1.6;margin:0 0 10px}
+.sos-disclaimer{padding:14px 18px;font-size:11px;color:#27585a;background:#f0faf8;border:1px solid #d3ece8;border-radius:10px;line-height:1.6}
+.sos-badge{display:inline-flex;align-items:center;font-size:9px;font-weight:700;letter-spacing:.4px;padding:4px 8px;border-radius:20px;white-space:nowrap}
+.sos-badge.live{background:#e3f4ea;color:#2f7a4c;border:1px solid #bfe3cd}
+.sos-badge.demo{background:#fdf1dd;color:#946116;border:1px solid #f0d6a8}
+.data-pill{font-size:9px;font-weight:700;letter-spacing:.4px;padding:3px 8px;border-radius:20px;margin-left:6px;white-space:nowrap}
+.data-pill.demo{background:#fdf1dd;color:#946116;border:1px solid #f0d6a8}
+.data-pill.live{background:#e3f4ea;color:#2f7a4c;border:1px solid #bfe3cd}
+.sos-error{font-size:12px;color:#9a3535;background:#fdeeee;border:1px solid #f3c9c9;border-radius:8px;padding:10px 12px;margin:0 0 10px}
+.sos-success{font-size:12px;color:#256b47;background:#eef9f2;border:1px solid #c6e7d3;border-radius:8px;padding:10px 12px;margin:0 0 10px}
+.sos-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.sos-form-grid label{display:flex;flex-direction:column;gap:6px;font-size:11px;color:#586970}
+.sos-form-grid input,.sos-form-grid select{border:1px solid #dce5e7;border-radius:6px;padding:9px;font-size:11px;color:#3b4d55;background:#fff}
+.sos-tabs{display:flex;gap:8px}
+.sos-tabs button{border:1px solid #dce5e7;background:#fff;border-radius:16px;padding:4px 11px;font-size:10px;color:#687a80;text-transform:capitalize}
+.sos-tabs button.selected{border-color:var(--teal);color:var(--teal);background:#f0faf8;font-weight:700}
+.sos-item{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;border:1px solid #e4ecee;background:#fff;border-radius:9px;padding:11px 12px;margin-bottom:8px;cursor:pointer}
+.sos-item:hover,.sos-item.selected{border-color:var(--teal);background:#f4fbfa}
+.sos-item span:first-child,.sos-item-status{display:flex;flex-direction:column;gap:3px}
+.sos-item strong{font-size:12px;color:#213a43}
+.sos-item small{font-size:10px;color:#7a8b91}
+.sos-item-status{align-items:flex-end}
+.sos-item-status b{font-size:10px;color:var(--teal);letter-spacing:.3px}
+.sos-item-status em{font-size:9px;color:#a06318;font-style:normal}
+.sos-item-status i{font-size:9px;color:#9a3535;font-style:normal}
+.sos-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+.sos-meta span{display:flex;flex-direction:column;gap:3px;background:#f7fafa;border:1px solid #e7efef;border-radius:8px;padding:9px 10px}
+.sos-meta small{font-size:9px;letter-spacing:.5px;text-transform:uppercase;color:#8b9ba1}
+.sos-meta strong{font-size:11px;color:#2a434c}
+.sos-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.sos-section{border-top:1px solid #e6eef0;margin-top:16px;padding-top:14px}
+.sos-match{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border:1px solid #e4ecee;border-radius:9px;padding:11px 12px;margin-bottom:8px;background:#fbfdfd}
+.sos-match>div:first-child{display:flex;flex-direction:column;gap:4px}
+.sos-match strong{font-size:12px;color:#213a43}
+.sos-match small{font-size:10px;color:#71838a;line-height:1.5}
+.sos-timeline{display:flex;gap:12px;padding:7px 0;border-bottom:1px dashed #e5ecee;font-size:11px;color:#48606a}
+.sos-timeline b{min-width:130px;font-size:9px;letter-spacing:.4px;color:#7d9097}
+.sos-timeline span{display:flex;flex-direction:column;gap:2px}
+.sos-timeline small{font-size:9px;color:#94a3a8}
+.sos-live code{font-size:10px;background:#eef5f5;padding:1px 5px;border-radius:4px}
+@media(max-width:1000px){.sos-grid{grid-template-columns:1fr}.sos-form-grid{grid-template-columns:1fr}.sos-meta{grid-template-columns:repeat(2,minmax(0,1fr))}}

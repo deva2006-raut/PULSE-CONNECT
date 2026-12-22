@@ -15,8 +15,8 @@ smart matching, multilingual assistance and location-based search across India.
 | Path | What it is | Status |
 | --- | --- | --- |
 | `src/`, `public/`, `index.html`, `vite.config.ts` | React 19 + TypeScript + Vite web app | Existing demo UI (in-memory data, demo mode) |
-| `server/` | Node.js + Express 5 + TypeScript + Prisma 7 API | Phase 3: JWT auth, refresh sessions, RBAC, users, admin |
-| `docs/` | Audit, architecture, database, API, security, 9-phase roadmap, costs | Phase 3 (OpenAPI JSON in `docs/openapi.json`) |
+| `server/` | Node.js + Express 5 + TypeScript + Prisma 7 API | Phase 4: JWT auth, RBAC, SOS requests, donor matching, lifecycle, hospitals directory |
+| `docs/` | Audit, architecture, database, API, security, 9-phase roadmap, costs | Phase 4 (OpenAPI JSON in `docs/openapi.json`) |
 | `docker-compose.yml` | Local PostgreSQL 17 + Redis 7 for development | Phase 1 |
 | `.github/workflows/ci.yml` | CI: web lint/build, API migrate, schema/typecheck/tests, OpenAPI diff check | Phase 2 |
 | `ai-service/`, `mobile/` | FastAPI AI service, Expo Android app | Planned (Phases 6–7) |
@@ -34,8 +34,8 @@ Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md). Costs: [`docs/COSTS.md`](docs/COS
 | Web | React 19, TypeScript, Vite |
 | API | Node.js 22+, Express 5, TypeScript, Zod, Prisma 7 |
 | Database | PostgreSQL 17 |
-| Queue / cache | Redis 7 + BullMQ (Phase 2+) |
-| Realtime | Socket.IO (Phase 4+) |
+| Queue / cache | Redis 7 + BullMQ (planned; no jobs yet) |
+| Realtime | Socket.IO (planned) |
 | AI | Python FastAPI (Phase 7) |
 | Android | React Native + Expo (Phase 6) |
 | Tests | Vitest + Supertest (API), Vitest + Playwright (web, Phase 9) |
@@ -86,6 +86,23 @@ Endpoints (live now):
 | `GET /api/v1/admin/users` | List users (requires `users.manage`). |
 | `PATCH /api/v1/admin/users/:id/status` | Activate, suspend or deactivate an account. |
 | `PATCH /api/v1/admin/users/:id/roles` | Replace account roles. |
+| `POST /api/v1/admin/hospitals/:id/staff` | Link an account as active hospital staff (requires `hospital_staff.manage`). |
+| `GET /api/v1/hospitals` | Verified hospital directory (minimal fields, Bearer token required). |
+| `POST /api/v1/requests` | Create an SOS request (`Idempotency-Key` required, rate limited, duplicate check, encrypted contact phone). |
+| `GET /api/v1/requests` | Role-scoped request list. |
+| `GET /api/v1/requests/:id` | Request detail with matches (anon donor labels, coarse distance band) and timeline. |
+| `GET /api/v1/requests/:id/timeline` | Status history. |
+| `GET /api/v1/requests/:id/matches` | Donor candidate summaries (no donor identity or exact location). |
+| `POST /api/v1/requests/:id/verify` | Hospital staff verify a pending request (`requests.verify`). |
+| `POST /api/v1/requests/:id/matching` | Start matching, wave 1 + queued backups (`requests.coordinate`). |
+| `POST /api/v1/requests/:id/escalate` | Activate queued backup candidates (`requests.coordinate`). |
+| `POST /api/v1/requests/:id/confirm` | Confirm coordination in progress. |
+| `POST /api/v1/requests/:id/fulfill` | Record units fulfilled by hospital staff. |
+| `POST /api/v1/requests/:id/cancel` | Cancel by requester, hospital staff or admin. |
+| `POST /api/v1/requests/:id/expire` | Expire an open request (hospital staff or admin). |
+| `GET /api/v1/matches` | Matches offered to the caller's own donor profile (no patient identity). |
+| `POST /api/v1/matches/:id/accept` | Donor accepts an open match. |
+| `POST /api/v1/matches/:id/decline` | Donor declines; triggers backup wave when wave 1 is exhausted. |
 
 ### Authentication quick start
 
@@ -103,6 +120,25 @@ ADMIN_EMAIL=you@example.com ADMIN_PASSWORD='a-strong-password-1' npm run auth:cr
    Use the returned `accessToken` as `Authorization: Bearer <token>`.
    New self-registered accounts stay `PENDING_VERIFICATION` until a Super Admin activates them.
 
+### Phase 4 SOS quick start
+
+1. Set `FIELD_ENCRYPTION_KEY` in `server/.env` to 64 random hex characters
+   (for example `openssl rand -hex 32`). It encrypts the optional SOS contact phone.
+   Production requires it; development falls back to an ephemeral key with a warning.
+2. Optional: `SOS_CREATE_LIMIT_PER_HOUR` (default `5`) sets the per-user SOS creation limit.
+3. In the web app, open the sidebar item **Live SOS (API)**. It calls the real API at
+   `VITE_API_BASE_URL` (default `http://localhost:4000/api/v1`). The other screens are
+   demo UI with in-memory sample data and show a `Demo UI · sample data` badge.
+4. Flow: patient creates SOS (`PENDING`) → hospital staff linked to that hospital verifies
+   (`VERIFIED`) → staff starts matching (`MATCHING`; candidates and queued `Notification` rows are
+   created) → donor accepts in **My donor matches** (`MATCHED`) → staff confirms (`IN_PROGRESS`) →
+   staff marks fulfilled (`FULFILLED`). Decline/expiry of all wave-1 matches activates backups.
+5. To link a staff account to a hospital, log in as Super Admin and call
+   `POST /api/v1/admin/hospitals/:id/staff` with `{ "userId": "..." }`.
+6. Use synthetic test data only. The app proposes candidates only; qualified hospital and
+   blood-bank staff confirm compatibility, eligibility and every transfusion decision. No real
+   SMS, email or push notification is sent in Phase 4.
+
 Roles seeded: `DONOR`, `PATIENT`, `HOSPITAL_STAFF`, `HOSPITAL_ADMIN`, `BLOOD_BANK_STAFF`,
 `BLOOD_BANK_ADMIN`, `ADMIN` (Super Admin). See [`docs/API.md`](docs/API.md) and
 [`docs/SECURITY.md`](docs/SECURITY.md).
@@ -115,14 +151,16 @@ after you change the API definition. CI fails when the file is out of date.
 | File | Purpose |
 | --- | --- |
 | `.env.example` | Web app: `VITE_LOCATION_API_URL`, `VITE_API_BASE_URL` |
-| `server/.env.example` | API: mode, port, CORS, `DATABASE_URL`, `TEST_DATABASE_URL`, Redis, JWT, encryption, push, AI |
+| `server/.env.example` | API: mode, port, CORS, `DATABASE_URL`, `TEST_DATABASE_URL`, Redis, JWT, `FIELD_ENCRYPTION_KEY`, `SOS_CREATE_LIMIT_PER_HOUR`, push, AI |
+| `.env` (web) | `VITE_API_BASE_URL` for the Live SOS API view (default `http://localhost:4000/api/v1`) |
 
 Copy each example to `.env` locally. `.env` files are git-ignored. Never commit secrets.
 
 ## Demo mode vs production mode
 
-- `APP_MODE=demo` (default): the UI shows clearly labelled sample data. Future API seeds
-  use synthetic records only.
+- `APP_MODE=demo` (default): legacy web screens use in-memory sample data (badge `Demo UI · sample data`).
+  The **Live SOS (API)** screen reads real database records through the API (badge `Live API data`)
+  and marks seeded synthetic records with `Synthetic demo` labels. API seeds use synthetic records only.
 - `APP_MODE=production`: requires `NODE_ENV=production`, refuses demo seed data and
   requires real secrets. No public deployment without owner approval.
 

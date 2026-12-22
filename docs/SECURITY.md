@@ -71,6 +71,23 @@ Still planned after this foundation:
 - Email verification flow (new accounts stay `PENDING_VERIFICATION` until an admin activates
   them, or until the OTP verification is added).
 
+## 3a. SOS, donor matching and privacy controls (Phase 4)
+
+Implemented in Phase 4:
+
+- Request access: only the requester, an ACTIVE `HospitalStaff` linked to the request hospital, or a holder of `requests.read.any` (Super Admin) can read the detail, timeline or match summaries. All other authenticated accounts receive 404 to avoid leaking request existence. Donors never use request detail endpoints; they see only their own match list.
+- Staff scope: `POST /requests/:id/verify`, `/matching`, `/escalate`, `/confirm`, `/fulfill` and `/expire` require the specific permission (`requests.verify` or `requests.coordinate`) plus an active staff link to the request's hospital, unless the caller is a Super Admin. Free-text hospital requests without `hospitalId` can be handled by Super Admin only.
+- Data minimisation in responses: request views hide donor identity, donor contact details and exact coordinates; they show an anonymous `donorLabel` (`Donor #N`), a coarse `distanceBand` and a compatibility note. Donor match views hide patient name, patient phone, requester identity and exact request coordinates. DTOs are built from explicit field lists; ciphertext and Prisma rows are never returned.
+- Contact phone: optional `contactPhone` is validated as E.164 and encrypted with AES-256-GCM (`v1:iv:tag:cipher`, random 96-bit IV, auth tag) using `FIELD_ENCRYPTION_KEY` (64 hex characters). Only the boolean `hasContactPhone` is returned. The key is required when `NODE_ENV=production`; in development/test an ephemeral per-process key is used with a warning.
+- Donor consent and eligibility filters: a donor is a candidate only when the donor profile has a known blood group, availability `AVAILABLE`, verification `VERIFIED`, the linked user is `ACTIVE` with role `DONOR`, `DATA_PROCESSING` consent is granted and unrevoked, `LOCATION_SHARING` consent is granted and unrevoked, state and district match the request (case-insensitive, coarse), and the donor is within `searchRadiusKm` when both request and donor have approximate coordinates. Health, age, weight and donation-interval eligibility are **not** judged by the app; blood-bank staff decide.
+- Clinical safety: the compatibility engine (`src/modules/requests/compatibility.ts`, version `2026.1`) follows published ABO/Rh component rules with conservative Rh and rare-group handling. Every candidate note states it is a candidate only and needs blood-bank confirmation. No endpoint approves compatibility, eligibility, availability or fulfillment automatically; staff perform verify, matching, confirm and fulfill actions themselves. The rules need documented clinical sign-off before production use.
+- Duplicate and abuse controls: SOS creation requires an `Idempotency-Key` header per account (replay returns 200 `idempotent: true`; same key for another account returns 409). Requests are rate limited per user (`SOS_CREATE_LIMIT_PER_HOUR`, default 5/hour, 429 `RATE_LIMITED`, keyed by user id after authentication). A similar open request (same requester, blood group and hospital within 30 minutes) is flagged with `isDuplicateSuspect`, `duplicateOfId`, timeline `DUPLICATE_CHECKED` and a TrustGuard `DUPLICATE_REQUEST` flag for staff review. Donor responses are idempotent per match through the unique `DonorResponse.matchId`.
+- No real notifications: matching writes `Notification` rows with status `QUEUED`, channel `IN_APP` and a dedupe key only. No email, SMS, push or Socket.IO message is sent in this phase.
+- Audit and timeline: every lifecycle action, donor response, match expiry, automatic escalation and staff link writes an append-only `AuditLog` row (actor, actor role, entity, trace ID, hashed IP, truncated user agent only) and a `RequestTimelineEntry`. Patient phone, secrets and tokens are never put in logs, audits or timeline metadata.
+- Setup-only verification: hospital staff linking (`POST /admin/hospitals/:id/staff`) requires `hospital_staff.manage` (Super Admin), works only on ACTIVE users and adds the `HOSPITAL_STAFF` role if missing. Seeded demo accounts have no passwords; no default credentials exist.
+
+Known limits in this phase: no OTP/email verification, no background job runner for automatic match expiry (expiry is checked when a donor responds and through explicit staff `/expire`), no Socket.IO real-time updates, no push/SMS/email transport. Expired matches are finalised lazily on donor response.
+
 ## 4. Authorization (Phase 3+)
 
 - RBAC with `Role`, `Permission`, `UserRole`. Middleware `requirePermission('sos:moderate')`.

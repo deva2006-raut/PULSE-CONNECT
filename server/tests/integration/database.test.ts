@@ -92,7 +92,7 @@ describe('seed', () => {
   it('seeds reference and synthetic demo data and is idempotent', async () => {
     const first = await seedDatabase(testClient, { mode: 'demo' })
     expect(first.skippedDemoData).toBe(false)
-    expect(first.reference).toEqual({ permissions: 17, roles: 7, rolePermissions: 44, bloodComponents: 5 })
+    expect(first.reference).toEqual({ permissions: 20, roles: 7, rolePermissions: 52, bloodComponents: 5 })
     expect(first.demo).toMatchObject({
       users: 4,
       donors: 2,
@@ -150,7 +150,7 @@ describe('seed', () => {
     const summary = await seedDatabase(testClient, { mode: 'production' })
     expect(summary.skippedDemoData).toBe(true)
     expect(summary.demo).toBeNull()
-    expect(summary.reference).toEqual({ permissions: 17, roles: 7, rolePermissions: 44, bloodComponents: 5 })
+    expect(summary.reference).toEqual({ permissions: 20, roles: 7, rolePermissions: 52, bloodComponents: 5 })
     expect(await testClient.user.count()).toBe(0)
     expect(await testClient.hospital.count()).toBe(0)
     expect(await testClient.bloodRequest.count()).toBe(0)
@@ -177,7 +177,7 @@ describe('seed', () => {
       where: { code: 'ADMIN' },
       include: { permissions: true, users: true },
     })
-    expect(adminRole.permissions).toHaveLength(17)
+    expect(adminRole.permissions).toHaveLength(20)
     expect(adminRole.users).toHaveLength(1)
   })
 })

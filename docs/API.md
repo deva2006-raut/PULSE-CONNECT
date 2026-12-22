@@ -41,13 +41,14 @@ Planned after this foundation: `/otp/request`, `/otp/verify`, `/password/reset` 
 - `GET /users/me` — own public profile, roles and permissions.
 - `PATCH /users/me` — `{ fullName }` only. Unknown fields rejected.
 
-### Admin (`/admin`) — live (Phase 3)
+### Admin (`/admin`) — live (Phase 3–4)
 
-Requires the `users.manage` permission (Super Admin by default).
+Requires the `users.manage` permission (Super Admin by default) for user routes, or `hospital_staff.manage` for staff linking.
 
 - `GET /admin/users?limit=20&cursor=<uuid>` — cursor paginated `{ items, nextCursor }`.
 - `PATCH /admin/users/:id/status` — `{ status: "ACTIVE" | "SUSPENDED" | "DEACTIVATED" }`. Activating a pending account also marks the email verified. Suspending or deactivating revokes all sessions of that account. Admins cannot change their own status.
 - `PATCH /admin/users/:id/roles` — `{ roles: [roleCode, ...] }`. Replaces roles. Takes effect on the next request. Admins cannot change their own roles.
+- `POST /admin/hospitals/:id/staff` — `{ userId, staffRole? }`. Links an ACTIVE account as active staff of the hospital and assigns the `HOSPITAL_STAFF` role if it is missing. Returns `201 { staff }`. Admins only (`hospital_staff.manage`).
 
 Seeded roles: `DONOR`, `PATIENT`, `HOSPITAL_STAFF`, `HOSPITAL_ADMIN`, `BLOOD_BANK_STAFF`, `BLOOD_BANK_ADMIN`, `ADMIN` (Super Admin). Permissions come from the database, never from the token claims or request body.
 
@@ -64,38 +65,66 @@ Seeded roles: `DONOR`, `PATIENT`, `HOSPITAL_STAFF`, `HOSPITAL_ADMIN`, `BLOOD_BAN
 - `POST /donors/me/consents`, `DELETE /donors/me/consents/:type`
 - `POST /donors/blackout` (temporary pause)
 
-### SOS and requests (`/requests`) — Phase 4
+### SOS and requests (`/requests`) — live (Phase 4)
+
+All routes require a Bearer access token. Every action writes `RequestTimelineEntry` and `AuditLog` rows.
+
+| Method | Path | Permission / notes |
+| --- | --- | --- |
+| POST | `/requests` | `requests.create`. Requires `Idempotency-Key` header (8–64 chars, `[A-Za-z0-9_-]`). Starts as `PENDING`; does not start matching automatically. Strict body: `type` (`SOS`/`STANDARD`), `priority`, `bloodGroup`, `component`, `unitsRequired` 1–10, `patientName`, optional `patientAge`, `patientGender`, `hospitalId` or `hospitalName`, `state`, `district`, optional `city`, `area`, `latitude`+`longitude` (both or none), `searchRadiusKm` 1–100, `neededBy` ISO time, `contactPhone` E.164 (stored encrypted, never returned). Duplicate suspect flag + TrustGuard flag when the same account, blood group and hospital has an open request in the last 30 minutes. Rate limit `SOS_CREATE_LIMIT_PER_HOUR` (default 5/hour/user). |
+| GET | `/requests?limit=&cursor=` | `requests.read` scope. Admin: all. Hospital staff: own hospital and own requests. Requester: own. Donors: 403. Cursor-paginated `{ items, nextCursor }`. |
+| GET | `/requests/:id` | Requester, active staff of the request hospital, or admin. Other accounts get 404. Includes matches (no donor identity/contact/coordinates) and timeline. |
+| GET | `/requests/:id/timeline` | Same access scope. `{ items }`. |
+| GET | `/requests/:id/matches` | Same access scope. `{ items }` of match summaries with anonymous `donorLabel`, coarse `distanceBand`, compatible note only. |
+| POST | `/requests/:id/verify` | `requests.verify` + hospital staff scope for the request hospital (admin bypass). `PENDING → VERIFIED`. |
+| POST | `/requests/:id/matching` | `requests.coordinate` + hospital staff scope. `VERIFIED → MATCHING`. Proposes wave 1 (up to 3 `NOTIFIED`, 30 minute response window) and wave 2 backup (up to 3 `BACKUP_QUEUED`). Queues `Notification` rows with status `QUEUED`; no external message is sent. |
+| POST | `/requests/:id/escalate` | `requests.coordinate` + hospital staff scope. Activates queued backup matches. 409 when there are no backups. Database status becomes `ESCALATED` → API `MATCHING` with `escalated: true`. |
+| POST | `/requests/:id/confirm` | `requests.coordinate` + hospital staff scope. `MATCHED → IN_PROGRESS`. |
+| POST | `/requests/:id/fulfill` | `requests.coordinate` + hospital staff scope. Body `{ unitsFulfilled }`. `IN_PROGRESS → FULFILLED`. |
+| POST | `/requests/:id/cancel` | Requester (`requests.cancel.own`), active staff of the request hospital, or admin. Optional `{ reason }`. Open matches are cancelled. |
+| POST | `/requests/:id/expire` | `requests.coordinate` + hospital staff scope. Open matches are marked `EXPIRED`. |
+
+API lifecycle status ↔ existing database `RequestStatus` (no schema migration):
+
+| API `status` | Database `status` |
+| --- | --- |
+| `PENDING` | `SUBMITTED` |
+| `VERIFIED` | `VALIDATED` |
+| `MATCHING` | `MATCHING`, `DONORS_NOTIFIED`, `ESCALATED` (`escalated: true` for `ESCALATED`) |
+| `MATCHED` | `DONOR_RESPONDED` |
+| `IN_PROGRESS` | `HOSPITAL_CONFIRMED` |
+| `FULFILLED`, `CANCELLED`, `EXPIRED` | same code |
+
+DTOs also return `dbStatus`. Request views never include contact phone, its ciphertext, requester identity or exact coordinates. Donor views never include patient name, phone or requester details.
+
+Matching filters (donor must pass all): `Donor.bloodGroup` known, availability `AVAILABLE`, `verificationStatus` `VERIFIED`, user `ACTIVE` with role `DONOR`, same state and district (case-insensitive), active `DATA_PROCESSING` and `LOCATION_SHARING` consent records, and within `searchRadiusKm` when both request and donor have approximate coordinates. Rank order: exact group (50) > compatible group (40), plus location score (20) and distance score. Clinical eligibility (age, weight, health, recent donation) and final cross-match are **not** judged by the app; hospital/blood-bank staff decide.
+
+Compatibility rules (version `2026.1`, source notes in `server/src/modules/requests/compatibility.ts`): packed RBC / whole blood use the published ABO donor matrix with a conservative Rh rule (Rh-negative recipient receives Rh-negative donor only); plasma uses the reverse ABO matrix (Rh ignored); platelets require ABO-identical and Rh-compatible donors; cryoprecipitate accepts any known group; `BOMBAY_HH`, `RH_NULL` and `RARE_PHENOTYPE` match exact recorded group only; `UNKNOWN` recipient never matches. Every note says candidate only and must be confirmed by blood-bank staff. **These rules still need documented clinical sign-off before production use.**
+
+Socket.IO real-time events (`request:created`, `request:updated`, `match:notified`, `match:response`, `request:escalated`) are planned, not implemented yet.
+
+### Donor responses (`/matches`) — live (Phase 4)
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| POST | `/requests` | create standard request or SOS (`type: SOS`). Validates, dedupes, saves, starts matching |
-| GET | `/requests` | role-scoped list (own, hospital, admin) |
-| GET | `/requests/:id` | role-filtered view (donor view hides patient name/phone) |
-| GET | `/requests/:id/timeline` | audit-friendly timeline |
-| POST | `/requests/:id/cancel` | requester, hospital staff or admin |
-| POST | `/requests/:id/complete` | hospital/blood-bank staff, records fulfilled units |
-| POST | `/requests/:id/escalate` | admin or hospital staff; activates backup wave |
-| GET | `/requests/:id/matches` | hospital/requester view, no exact donor location |
+| GET | `/matches` | `matches.respond`. Lists matches offered to the caller's own donor profile, with patient identity removed and coarse distance band only. 404 when the caller has no donor profile. |
+| POST | `/matches/:id/accept` | `matches.respond` + match ownership. Only an open `NOTIFIED` match before `expiresAt`. Other open matches are cancelled, the request becomes `MATCHED` (`DONOR_RESPONDED`), a notification row is queued for the requester and partner organisations, and an audit row is written. Repeating the same response returns 200 with `idempotent: true`; a conflicting response returns 409. Expired matches return 409 and trigger escalation checks. |
+| POST | `/matches/:id/decline` | Same controls as accept. Optional `{ reason }` (max 300 chars). When all open wave-1 matches are declined or expired, queued backups are activated automatically and the request is marked escalated; if no backup exists the request stays escalated with timeline reason `no_backup_candidates`. |
 
-Socket.IO events: `request:created`, `request:updated`, `match:notified`,
-`match:response`, `request:escalated`.
+### Hospitals directory (`/hospitals`) — live (Phase 4)
 
-### Donor responses (`/matches`) — Phase 4
+- `GET /hospitals?state=&district=&limit=` — Bearer token required. Lists `VERIFIED` hospitals only with minimal fields: `id`, `name`, `type`, `state`, `district`, `city`. Registration details, addresses and contacts are not returned.
 
-- `POST /matches/:id/accept`
-- `POST /matches/:id/decline` (optional reason)
-- Both require donor auth, match ownership, and an open match.
-
-### Notifications (`/notifications`) — Phase 4
+### Notifications (`/notifications`) — planned (outbox records exist in Phase 4)
 
 - `GET /notifications` (own, cursor paginated)
 - `POST /notifications/:id/read`, `POST /notifications/read-all`
 - `POST /devices` / `DELETE /devices/:id` register push token
 
-### Hospitals and blood banks (`/hospitals`, `/blood-banks`) — Phase 5
+### Hospitals and blood banks (`/blood-banks`, extended `/hospitals`) — Phase 5
 
-- `POST /hospitals/register`, `GET /hospitals`, `GET /hospitals/:id`
-- `GET/POST/DELETE /hospitals/:id/staff`
+- `POST /hospitals/register`, `GET /hospitals/:id` (the minimal `GET /hospitals` directory is live in Phase 4)
+- `GET/POST/DELETE /hospitals/:id/staff` (admin staff linking is live at `POST /admin/hospitals/:id/staff`)
 - `GET /hospitals/:id/requests`, `GET /hospitals/:id/reports`
 - `POST /blood-banks/register`, `GET /blood-banks`
 
@@ -154,10 +183,16 @@ Redis readiness is planned for Phase 4, when the first background jobs arrive.
 
 ## 3. Role-based access summary
 
+Phase 4 live permissions seeded: `matches.respond` (DONOR); `requests.verify`, `requests.coordinate` (HOSPITAL_STAFF, HOSPITAL_ADMIN); `requests.create`, `requests.read`, `requests.cancel.own` (PATIENT, HOSPITAL_STAFF, HOSPITAL_ADMIN, ADMIN as seeded); `requests.read.any` and all permissions for `ADMIN`. Free-text hospital requests (no `hospitalId`) can be verified or coordinated by `ADMIN` only. Seeded reference totals: 20 permissions, 7 roles, 52 role-permission links.
+
+
 | Action | Donor | Patient/attendant | Hospital staff | Blood bank staff | Admin |
 | --- | --- | --- | --- | --- | --- |
 | Create SOS/request | – | own | hospital | – | ✓ |
-| See patient name | – | own | own hospital | assigned | ✓ |
+| Verify request (`requests.verify`) | – | – | own hospital only | – | ✓ |
+| Start matching / escalate / confirm / fulfill / expire (`requests.coordinate`) | – | – | own hospital only | – | ✓ |
+| Cancel request | – | own | own hospital | – | ✓ |
+| See patient name | – | own | own hospital | – | ✓ |
 | See donor distance | – | ✓ (band) | ✓ (band) | – | ✓ |
 | Accept/decline match | own | – | – | – | – |
 | Manage inventory | – | – | read (permission) | own bank | oversight |

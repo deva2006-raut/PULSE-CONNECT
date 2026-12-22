@@ -1,10 +1,12 @@
 import { rateLimit } from 'express-rate-limit'
-import type { RequestHandler } from 'express'
+import type { Request, RequestHandler } from 'express'
 
 export interface RateLimiterOptions {
   windowMs: number
   limit: number
   skipSuccessfulRequests?: boolean
+  // Optional custom key, for example a per-user limit after authentication.
+  keyGenerator?: (req: Request) => string
 }
 
 export interface AuthRateLimitOptions {
@@ -27,6 +29,7 @@ export function createRateLimiter(options: RateLimiterOptions): RequestHandler {
     windowMs: options.windowMs,
     limit: options.limit,
     skipSuccessfulRequests: options.skipSuccessfulRequests ?? false,
+    ...(options.keyGenerator ? { keyGenerator: options.keyGenerator } : {}),
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     handler: (req, res) => {

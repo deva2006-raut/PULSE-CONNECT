@@ -86,27 +86,39 @@ web app auth screens. The API authentication and user-management foundation is c
 
 ---
 
-## PHASE 4 — SOS Emergency System and Donor Matching
+## PHASE 4 — SOS Emergency System and Donor Matching ⏳ (backend + first web integration done)
 
 Deliverables:
 
-- SOS create/validate/dedupe/rate-limit, stored in database with timeline + audit.
-- Matching engine: ABO/Rh compatibility matrix, component rules, availability, consent,
-  verification, distance (haversine over coarse location/geohash), response history score.
-- Wave 1 notify → accept/decline → wave 2 backup activation → escalation.
-- Notification outbox records + BullMQ worker with retry/backoff. Push via FCM, in-app via Socket.IO.
-  Demo mode writes notifications without external calls.
-- Request cancel, complete, hospital/patient dashboards, admin SOS monitor.
-- Duplicate and abuse checks (TrustGuard base rules).
-- Web SOS screens connected to API with real-time updates.
+- [x] SOS create/validate/dedupe/rate-limit, stored in database with timeline + audit.
+- [x] Matching engine: ABO/Rh compatibility matrix, component rules, availability, consent,
+  verification, distance (haversine over coarse coordinates), wave 1 + backup wave ranking.
+  Response history score is not implemented yet.
+- [x] Wave 1 notify → accept/decline → wave 2 backup activation → escalation (auto + manual).
+- [ ] Notification outbox records + BullMQ worker with retry/backoff. Push via FCM, in-app via Socket.IO.
+  Phase 4 writes `Notification` rows with status `QUEUED` only; no external calls and no worker yet.
+- [x] Request cancel, confirm in progress, fulfill, expire; role-scoped request list.
+  Admin SOS monitor and full hospital/patient dashboards are deferred.
+- [x] Duplicate and abuse checks (idempotency, 30 minute duplicate window, TrustGuard `DUPLICATE_REQUEST`, per-user rate limit).
+- [x] First web SOS screen connected to the API (`Live SOS (API)` view: login, create SOS, verify, matching,
+  escalate, confirm, fulfill, cancel, expire, donor accept/decline). Demo screens keep sample data and
+  show a `Demo UI · sample data` badge; the live view shows a `Live API` badge and labels synthetic
+  records. Real-time updates are not implemented.
 
 Acceptance checks:
 
-- End-to-end test: create SOS → matches created → notifications queued → donor accepts →
-  requester sees status → complete. Covers failure path with provider error and retry.
-- Compatibility matrix tests for all 8 groups × 5 components with reviewed rule source.
-- Duplicate SOS and rate limit tests.
-- No endpoint exposes exact donor location or patient phone to unauthorised roles.
+- [x] API integration test: create SOS → verify → matching → matches/notifications queued → donor accepts →
+  staff confirm → fulfill. Failure paths tested: duplicate, rate limit, expired match, decline + auto escalation,
+  no-backup escalation.
+- [ ] Failure path with a notification provider error and retry (no provider or worker in this phase).
+- [x] Compatibility matrix tests for all 8 standard groups × 5 components plus rare/unknown groups.
+  Rule source is recorded in code and docs; **clinical sign-off is still pending**.
+- [x] Duplicate SOS and rate limit tests.
+- [x] No endpoint exposes exact donor location or patient phone to unauthorised roles (tested).
+- [x] No schema migration needed in Phase 4; existing Prisma schema and migrations unchanged.
+
+Deferred to later phases: BullMQ worker, FCM/Socket.IO delivery, OTP auth, donor profile APIs,
+admin SOS monitor, real-time web updates.
 
 ---
 

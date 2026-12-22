@@ -11,6 +11,9 @@ import { requestId } from './middleware/requestId.ts'
 import type { AuthRateLimitOptions } from './middleware/rateLimit.ts'
 import { createAdminRouter } from './modules/admin/router.ts'
 import { createAuthRouter } from './modules/auth/router.ts'
+import { createHospitalsRouter } from './modules/hospitals/router.ts'
+import { createMatchesRouter } from './modules/matches/router.ts'
+import { createRequestsRouter } from './modules/requests/router.ts'
 import { createUsersRouter } from './modules/users/router.ts'
 import { docsRouter } from './routes/docs.ts'
 import { createHealthRouter } from './routes/health.ts'
@@ -22,6 +25,8 @@ export interface AppOptions {
   prisma?: PrismaClient
   // Auth rate limits: `false` turns them off, or override the default limits.
   authRateLimit?: AuthRateLimitOptions | false
+  // Per-user SOS creation limit: `false` turns it off, or override window/limit.
+  requestRateLimit?: { windowMs?: number; limit?: number } | false
 }
 
 export function createApp(options: AppOptions = {}): Express {
@@ -64,6 +69,9 @@ export function createApp(options: AppOptions = {}): Express {
   app.use('/api/v1/auth', createAuthRouter({ client, rateLimit: options.authRateLimit }))
   app.use('/api/v1/users', createUsersRouter({ client }))
   app.use('/api/v1/admin', createAdminRouter({ client }))
+  app.use('/api/v1/requests', createRequestsRouter({ client, rateLimit: options.requestRateLimit }))
+  app.use('/api/v1/matches', createMatchesRouter({ client }))
+  app.use('/api/v1/hospitals', createHospitalsRouter({ client }))
 
   app.use(notFoundHandler)
   app.use(errorHandler)

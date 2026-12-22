@@ -98,7 +98,7 @@ describe('registration', () => {
       email: 'new.donor@example.com',
       status: 'PENDING_VERIFICATION',
       roles: ['DONOR'],
-      permissions: ['donors.manage.self'],
+      permissions: ['donors.manage.self', 'matches.respond'],
     })
     expect(response.body.user).not.toHaveProperty('passwordHash')
     expect(response.body.user).not.toHaveProperty('failedLoginCount')
@@ -435,7 +435,7 @@ describe('protected endpoints and authentication middleware', () => {
       email: 'profile@example.com',
       fullName: 'Before Name',
       roles: ['DONOR'],
-      permissions: ['donors.manage.self'],
+      permissions: ['donors.manage.self', 'matches.respond'],
     })
     expect(Object.keys(me.body.user).sort()).toEqual([
       'createdAt',
