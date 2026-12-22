@@ -5,6 +5,9 @@ export default defineConfig({
     environment: 'node',
     include: ['tests/**/*.test.ts'],
     globalSetup: ['tests/globalSetup.ts'],
+    // Integration test files share one test schema. Run files one at a time so
+    // one file's reset cannot truncate tables under another file.
+    fileParallelism: false,
     testTimeout: 30_000,
     hookTimeout: 60_000,
     env: {

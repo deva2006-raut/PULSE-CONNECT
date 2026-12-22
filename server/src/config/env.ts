@@ -1,5 +1,7 @@
 import 'dotenv/config'
+import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
+import { logger } from '../lib/logger.ts'
 
 // Empty environment variables (for example PORT= in a shell) fall back to defaults.
 const optional = <T extends z.ZodType>(schema: T) =>
@@ -9,6 +11,8 @@ const postgresUrl = z
   .string()
   .min(1, 'must not be empty')
   .regex(/^postgres(ql)?:\/\//, 'must start with postgresql:// or postgres://')
+
+const secretString = z.string().min(32, 'must be at least 32 characters')
 
 const envSchema = z.object({
   NODE_ENV: optional(z.enum(['development', 'test', 'production']).default('development')),
@@ -32,6 +36,12 @@ const envSchema = z.object({
   TEST_DATABASE_URL: optional(postgresUrl).optional(),
   // Redis is optional until background jobs (Phase 4) are added.
   REDIS_URL: optional(z.string().min(1)).optional(),
+  // Auth secrets. Required (minimum 32 characters) when NODE_ENV=production.
+  // Outside production an ephemeral random secret is generated per process.
+  JWT_ACCESS_SECRET: optional(secretString).optional(),
+  JWT_REFRESH_SECRET: optional(secretString).optional(),
+  ACCESS_TOKEN_TTL_MINUTES: optional(z.coerce.number().int().min(1).max(120).default(15)),
+  REFRESH_TOKEN_TTL_DAYS: optional(z.coerce.number().int().min(1).max(365).default(30)),
 })
 
 const parsed = envSchema.safeParse(process.env)
@@ -47,3 +57,28 @@ export const env = parsed.data
 if (env.APP_MODE === 'production' && env.NODE_ENV !== 'production') {
   throw new Error('APP_MODE=production requires NODE_ENV=production')
 }
+
+if (env.NODE_ENV === 'production' && (!env.JWT_ACCESS_SECRET || !env.JWT_REFRESH_SECRET)) {
+  throw new Error(
+    'JWT_ACCESS_SECRET and JWT_REFRESH_SECRET are required in production (minimum 32 characters each).',
+  )
+}
+
+const ephemeralSecret = () => randomBytes(48).toString('base64url')
+const ephemeralAccess = !env.JWT_ACCESS_SECRET
+const ephemeralRefresh = !env.JWT_REFRESH_SECRET
+
+if ((ephemeralAccess || ephemeralRefresh) && env.NODE_ENV !== 'test') {
+  logger.warn(
+    {},
+    'JWT secrets are not set. Using ephemeral secrets for this process; sessions end on restart. Set JWT_ACCESS_SECRET and JWT_REFRESH_SECRET in server/.env.',
+  )
+}
+
+export const authConfig = {
+  accessSecret: env.JWT_ACCESS_SECRET ?? ephemeralSecret(),
+  refreshSecret: env.JWT_REFRESH_SECRET ?? ephemeralSecret(),
+  accessTokenTtlSeconds: env.ACCESS_TOKEN_TTL_MINUTES * 60,
+  refreshTokenTtlDays: env.REFRESH_TOKEN_TTL_DAYS,
+  refreshTokenTtlMs: env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000,
+} as const

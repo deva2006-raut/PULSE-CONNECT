@@ -17,22 +17,42 @@ Base path: `/api/v1`. JSON only. The OpenAPI 3.1 document is served live at
 
 ## 2. Endpoints by module
 
-### Auth (`/auth`) — Phase 3
+### Auth (`/auth`) — live (Phase 3 API foundation)
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| POST | `/register` | email or phone, password, role request. Argon2id hash |
-| POST | `/login` | returns access token + refresh cookie |
-| POST | `/refresh` | rotate refresh token |
-| POST | `/logout` | revoke token family |
-| POST | `/otp/request` | purpose: email/phone verification, password reset |
-| POST | `/otp/verify` | mark destination verified / issue reset ticket |
-| POST | `/password/reset` | with reset ticket |
-| GET | `/me` | current user, roles, permissions |
+| POST | `/register` | `{ fullName, email? \| phone?, password, role }`. `role` is limited to `DONOR` or `PATIENT`. Unknown fields are rejected (400). Creates `PENDING_VERIFICATION` user + donor or patient profile. Argon2id hash. Generic 409 on duplicate. |
+| POST | `/login` | `{ identifier, password }`. `identifier` is email or international phone. Returns `{ accessToken, tokenType, expiresIn, user }` and sets the `pulse_refresh` cookie (`HttpOnly; SameSite=Strict; Path=/api/v1/auth`; `Secure` in production). Wrong credentials always return 401 `INVALID_CREDENTIALS` "Invalid credentials.". 5 failures lock the account for 15 minutes (423 `ACCOUNT_LOCKED`). |
+| POST | `/refresh` | Reads the refresh cookie, revokes the old token and returns a new access token and cookie. Reuse of a revoked token revokes the whole family (401). |
+| POST | `/logout` | Revokes the token family from the cookie and clears the cookie. Idempotent. |
+| GET | `/me` | Bearer token. Returns the public user, role codes and permissions. No sensitive fields. |
+| GET | `/sessions` | Bearer token. Lists active sessions of the current account (`{ items }`). |
+| DELETE | `/sessions/:id` | Bearer token. Revokes one own session (404 for other users' sessions). |
+| DELETE | `/sessions` | Bearer token. Revokes all sessions of the current account. |
 
-### Users and verification (`/users`, `/verifications`) — Phase 3
+Auth error codes: `INVALID_CREDENTIALS` (401), `UNAUTHENTICATED` (401), `ACCOUNT_UNVERIFIED` (403, pending account), `ACCOUNT_INACTIVE` (403, suspended or deactivated), `ACCOUNT_LOCKED` (423), `FORBIDDEN` (403, missing permission), `VALIDATION_ERROR` (400), `RATE_LIMITED` (429).
 
-- `GET/PATCH /users/me`
+Auth rate limits (per IP, 15 minutes): register 5, login 10, refresh 60, plus the global 300.
+
+Planned after this foundation: `/otp/request`, `/otp/verify`, `/password/reset` (email/phone verification transport).
+
+### Users (`/users`) — live (Phase 3)
+
+- `GET /users/me` — own public profile, roles and permissions.
+- `PATCH /users/me` — `{ fullName }` only. Unknown fields rejected.
+
+### Admin (`/admin`) — live (Phase 3)
+
+Requires the `users.manage` permission (Super Admin by default).
+
+- `GET /admin/users?limit=20&cursor=<uuid>` — cursor paginated `{ items, nextCursor }`.
+- `PATCH /admin/users/:id/status` — `{ status: "ACTIVE" | "SUSPENDED" | "DEACTIVATED" }`. Activating a pending account also marks the email verified. Suspending or deactivating revokes all sessions of that account. Admins cannot change their own status.
+- `PATCH /admin/users/:id/roles` — `{ roles: [roleCode, ...] }`. Replaces roles. Takes effect on the next request. Admins cannot change their own roles.
+
+Seeded roles: `DONOR`, `PATIENT`, `HOSPITAL_STAFF`, `HOSPITAL_ADMIN`, `BLOOD_BANK_STAFF`, `BLOOD_BANK_ADMIN`, `ADMIN` (Super Admin). Permissions come from the database, never from the token claims or request body.
+
+### Verification (`/verifications`) — pending
+
 - `POST /verifications` (donor/hospital/blood bank document upload reference)
 - `GET /verifications` (admin review queue), `POST /verifications/:id/decide`
 

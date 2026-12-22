@@ -56,26 +56,33 @@ check yet; add it in Phase 4 with the first background jobs.
 
 ---
 
-## PHASE 3 — Authentication and User Management ⏳
+## PHASE 3 — Authentication and User Management ⏳ (API foundation done)
 
 Deliverables:
 
-- Register/login/refresh/logout, Argon2id passwords, rotating refresh tokens.
-- Roles: donor, patient/attendant, hospital staff, blood bank staff, admin.
-- RBAC middleware and permission seed.
-- Email/phone OTP verification (console/logger transport in demo, SMTP/SMS in production config).
-- Password reset flow. Login rate limit and lockout.
-- Donor profile, consent records, availability, notification preferences APIs.
-- Hospital and blood-bank verification submission + admin decision.
-- Web app: split `App.tsx` into feature modules, add typed API client, real auth screens
+- [x] Register/login/refresh/logout, Argon2id passwords, rotating refresh tokens.
+- [x] Roles: donor, patient/attendant, hospital staff, hospital admin, blood bank staff,
+  blood bank admin, super admin (`ADMIN`).
+- [x] RBAC middleware and permission seed (`requirePermission`, `requireRole`).
+- [ ] Email/phone OTP verification (console/logger transport in demo, SMTP/SMS in production config).
+- [ ] Password reset flow.
+- [x] Login rate limit and lockout (register, login, refresh limits; 5 failures = 15 min lock).
+- [x] Protected `/auth/me` and `/users/me` (profile read/update).
+- [x] Session list and revocation; admin user status and role management.
+- [ ] Donor profile, consent records, availability, notification preferences APIs.
+- [ ] Hospital and blood-bank verification submission + admin decision.
+- [ ] Web app: split `App.tsx` into feature modules, add typed API client, real auth screens
   and route guards. Remove `@ts-nocheck`. Replace fake login only.
 
 Acceptance checks:
 
-- Auth tests: signup, login, refresh rotation, reuse detection, lockout, reset.
-- Authorization tests: each role cannot access other roles' endpoints.
-- Web build passes without `@ts-nocheck`.
-- `gitleaks`-style check: no secret in tracked files.
+- [x] Auth tests: signup, login, refresh rotation, reuse detection, lockout. Password reset pending.
+- [x] Authorization tests: non-admin roles cannot access admin endpoints; forged token roles are ignored.
+- [ ] Web build passes without `@ts-nocheck`.
+- [ ] `gitleaks`-style check: no secret in tracked files (Phase 9).
+
+Remaining for Phase 3: OTP verification, password reset, donor/verification profile APIs and the
+web app auth screens. The API authentication and user-management foundation is complete.
 
 ---
 

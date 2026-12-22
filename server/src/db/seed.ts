@@ -39,6 +39,8 @@ const PERMISSIONS: ReadonlyArray<{ code: string; description: string }> = [
   { code: 'audit.read', description: 'Read the audit log.' },
   { code: 'donations.manage', description: 'Record and verify donations and campaigns.' },
   { code: 'analytics.read', description: 'Read analytics and predictions.' },
+  { code: 'hospital_staff.manage', description: 'Invite, deactivate and list staff of the own hospital.' },
+  { code: 'bloodbank_staff.manage', description: 'Invite, deactivate and list staff of the own blood bank.' },
 ] as const
 
 const ROLES: ReadonlyArray<{
@@ -73,6 +75,20 @@ const ROLES: ReadonlyArray<{
     ],
   },
   {
+    code: 'HOSPITAL_ADMIN',
+    name: 'Hospital Admin',
+    description: 'Hospital administrator who manages hospital data and staff.',
+    permissions: [
+      'requests.create',
+      'requests.cancel.own',
+      'hospitals.manage.own',
+      'hospital_staff.manage',
+      'inventory.read',
+      'transfers.manage',
+      'donations.manage',
+    ],
+  },
+  {
     code: 'BLOOD_BANK_STAFF',
     name: 'Blood Bank Staff',
     description: 'Blood bank coordinator who manages inventory and transfers.',
@@ -85,9 +101,22 @@ const ROLES: ReadonlyArray<{
     ],
   },
   {
+    code: 'BLOOD_BANK_ADMIN',
+    name: 'Blood Bank Admin',
+    description: 'Blood bank administrator who manages bank data, staff, inventory and transfers.',
+    permissions: [
+      'bloodbanks.manage.own',
+      'bloodbank_staff.manage',
+      'inventory.read',
+      'inventory.manage',
+      'transfers.manage',
+      'donations.manage',
+    ],
+  },
+  {
     code: 'ADMIN',
-    name: 'Platform Admin',
-    description: 'Platform administrator with oversight and review permissions.',
+    name: 'Super Admin',
+    description: 'Platform super administrator with oversight and review permissions.',
     permissions: PERMISSIONS.map(permission => permission.code),
   },
 ] as const

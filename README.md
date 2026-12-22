@@ -15,8 +15,8 @@ smart matching, multilingual assistance and location-based search across India.
 | Path | What it is | Status |
 | --- | --- | --- |
 | `src/`, `public/`, `index.html`, `vite.config.ts` | React 19 + TypeScript + Vite web app | Existing demo UI (in-memory data, demo mode) |
-| `server/` | Node.js + Express 5 + TypeScript + Prisma 7 API | Phase 2: database connection, health/readiness, seed, OpenAPI docs |
-| `docs/` | Audit, architecture, database, API, security, 9-phase roadmap, costs | Phase 2 (OpenAPI JSON in `docs/openapi.json`) |
+| `server/` | Node.js + Express 5 + TypeScript + Prisma 7 API | Phase 3: JWT auth, refresh sessions, RBAC, users, admin |
+| `docs/` | Audit, architecture, database, API, security, 9-phase roadmap, costs | Phase 3 (OpenAPI JSON in `docs/openapi.json`) |
 | `docker-compose.yml` | Local PostgreSQL 17 + Redis 7 for development | Phase 1 |
 | `.github/workflows/ci.yml` | CI: web lint/build, API migrate, schema/typecheck/tests, OpenAPI diff check | Phase 2 |
 | `ai-service/`, `mobile/` | FastAPI AI service, Expo Android app | Planned (Phases 6–7) |
@@ -68,13 +68,44 @@ npm test
 npm run dev                   # http://127.0.0.1:4000/api/v1/health
 ```
 
-Phase 2 endpoints (live now):
+Endpoints (live now):
 
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /api/v1/health` | Liveness plus real database status. Always 200; `status` is `ok` or `degraded`. |
 | `GET /api/v1/health/ready` | Readiness. 200 when the database answers, 503 when it does not. |
 | `GET /api/v1/docs` | OpenAPI 3.1 document. |
+| `POST /api/v1/auth/register` | Register a donor or patient account (status `PENDING_VERIFICATION`). |
+| `POST /api/v1/auth/login` | Email or phone + password. Returns a 15-minute access token and a refresh cookie. |
+| `POST /api/v1/auth/refresh` | Rotate the refresh token. Reuse revokes the session family. |
+| `POST /api/v1/auth/logout` | Revoke the current session and clear the cookie. |
+| `GET /api/v1/auth/me` | Current user, roles and permissions. |
+| `GET/DELETE /api/v1/auth/sessions` | List or revoke all sessions. |
+| `DELETE /api/v1/auth/sessions/:id` | Revoke one session. |
+| `GET/PATCH /api/v1/users/me` | Read or update own profile (full name). |
+| `GET /api/v1/admin/users` | List users (requires `users.manage`). |
+| `PATCH /api/v1/admin/users/:id/status` | Activate, suspend or deactivate an account. |
+| `PATCH /api/v1/admin/users/:id/roles` | Replace account roles. |
+
+### Authentication quick start
+
+1. Set `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` in `server/.env` (32+ characters each).
+   Generate them with `openssl rand -base64 48`. In production they are required.
+   If they are empty in development, the API uses an ephemeral secret and sessions end on restart.
+2. Demo seed accounts have no password. Create the first Super Admin:
+
+```shell
+cd server
+ADMIN_EMAIL=you@example.com ADMIN_PASSWORD='a-strong-password-1' npm run auth:create-admin
+```
+
+3. Log in with `POST /api/v1/auth/login` as `{ "identifier": "you@example.com", "password": "..." }`.
+   Use the returned `accessToken` as `Authorization: Bearer <token>`.
+   New self-registered accounts stay `PENDING_VERIFICATION` until a Super Admin activates them.
+
+Roles seeded: `DONOR`, `PATIENT`, `HOSPITAL_STAFF`, `HOSPITAL_ADMIN`, `BLOOD_BANK_STAFF`,
+`BLOOD_BANK_ADMIN`, `ADMIN` (Super Admin). See [`docs/API.md`](docs/API.md) and
+[`docs/SECURITY.md`](docs/SECURITY.md).
 
 Generated OpenAPI file: `docs/openapi.json`. Run `npm run docs:openapi` in `server/`
 after you change the API definition. CI fails when the file is out of date.

@@ -3,19 +3,30 @@ import express, { type Express } from 'express'
 import { rateLimit } from 'express-rate-limit'
 import helmet from 'helmet'
 import { env } from './config/env.ts'
+import type { PrismaClient } from './generated/prisma/client.ts'
 import type { DatabaseCheck } from './lib/health.ts'
+import { prisma } from './lib/prisma.ts'
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.ts'
 import { requestId } from './middleware/requestId.ts'
+import type { AuthRateLimitOptions } from './middleware/rateLimit.ts'
+import { createAdminRouter } from './modules/admin/router.ts'
+import { createAuthRouter } from './modules/auth/router.ts'
+import { createUsersRouter } from './modules/users/router.ts'
 import { docsRouter } from './routes/docs.ts'
 import { createHealthRouter } from './routes/health.ts'
 
 export interface AppOptions {
   // Tests can inject a database check. Production uses the real PostgreSQL check.
   checkDatabase?: DatabaseCheck
+  // Tests can inject an isolated Prisma client (test schema). Production uses the shared client.
+  prisma?: PrismaClient
+  // Auth rate limits: `false` turns them off, or override the default limits.
+  authRateLimit?: AuthRateLimitOptions | false
 }
 
 export function createApp(options: AppOptions = {}): Express {
   const app = express()
+  const client = options.prisma ?? prisma
 
   app.disable('x-powered-by')
   app.set('trust proxy', env.NODE_ENV === 'production' ? 1 : false)
@@ -50,6 +61,9 @@ export function createApp(options: AppOptions = {}): Express {
 
   app.use('/api/v1/health', createHealthRouter({ checkDatabase: options.checkDatabase }))
   app.use('/api/v1/docs', docsRouter)
+  app.use('/api/v1/auth', createAuthRouter({ client, rateLimit: options.authRateLimit }))
+  app.use('/api/v1/users', createUsersRouter({ client }))
+  app.use('/api/v1/admin', createAdminRouter({ client }))
 
   app.use(notFoundHandler)
   app.use(errorHandler)

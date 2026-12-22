@@ -21,15 +21,55 @@
 
 ## 3. Authentication and session security (Phase 3)
 
-- Passwords: Argon2id (memory >= 19 MiB, iterations >= 2, parallelism 1) or bcrypt cost >= 12
-  if Argon2 native build is unavailable. Minimum 10 characters, breach-list check.
-- Access token: JWT, 15 minutes, `HS256` with a 256-bit secret (RS256 if services split).
-  Claims: `sub`, `roles`, `jti`, `iat`, `exp`. No PII in tokens.
-- Refresh token: 256-bit random value, stored only as Argon2/SHA-256 hash, in an
-  `HttpOnly; Secure; SameSite=Strict` cookie. Rotates on every use. Reuse revokes the family.
-- OTP: 6 digits, hashed with HMAC-SHA-256, 10-minute expiry, max 5 attempts, 60-second resend.
-- Login lockout after 5 failures for 15 minutes. Generic error messages (no account enumeration).
-- Passwords and OTP codes are never logged.
+Implemented in Phase 3:
+
+- Passwords: Argon2id (`argon2` package), memory 19 MiB, iterations 2, parallelism 1.
+  Minimum 10 characters, must contain a letter and a number, max 128 characters.
+  A small offline denylist rejects very common passwords. Password hashes are stored in
+  `User.passwordHash`; plaintext passwords are never stored or logged.
+- Access token: JWT, 15 minutes, `HS256` with a secret of at least 32 characters
+  (`JWT_ACCESS_SECRET`). Claims: `sub`, `roles`, `jti`, `iat`, `exp`, `iss`, `aud`.
+  No PII in tokens. `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` are required when
+  `NODE_ENV=production`. In development/test, missing secrets fall back to an ephemeral
+  random secret per process (sessions end on restart). No secret is hardcoded.
+- Refresh token: 256-bit random value in an `HttpOnly; SameSite=Strict` cookie named
+  `pulse_refresh` with `Path=/api/v1/auth` and `Secure` in production. Only an HMAC-SHA-256
+  hash (key `JWT_REFRESH_SECRET`) is stored in `RefreshToken.tokenHash`. Rotates on every use.
+  Presenting a revoked token revokes the whole token family (reuse detection). The rotation
+  claim is atomic, so two concurrent refreshes cannot both succeed.
+- Sessions: `GET/DELETE /api/v1/auth/sessions`, `DELETE /api/v1/auth/sessions/:id` (own
+  sessions only). Logout revokes the family and clears the cookie. Suspending or deactivating
+  an account revokes all its sessions.
+- Authorization: `authenticate` middleware verifies the JWT, then reloads the account,
+  roles and permissions from the database on every request. Role or permission claims in
+  a token or request body are never trusted, and role/status changes apply on the next
+  request. `requirePermission('users.manage')` and `requireRole(...)` guard routes.
+- Account status: only `ACTIVE` accounts can log in or use tokens. `PENDING_VERIFICATION`
+  returns 403 `ACCOUNT_UNVERIFIED`; `SUSPENDED`/`DEACTIVATED` return 403 `ACCOUNT_INACTIVE`;
+  soft-deleted accounts behave like unknown accounts.
+- Login lockout after 5 failures for 15 minutes (`lockedUntil`, 423 `ACCOUNT_LOCKED`). Wrong
+  password and unknown account return the same generic 401 `INVALID_CREDENTIALS` message.
+  Unknown-account logins still perform a dummy Argon2 verify to reduce timing differences.
+- Rate limits per IP: register 5 / 15 min, login 10 / 15 min, refresh 60 / 15 min, plus the
+  global 300 / 15 min.
+- Audit log: `REGISTER`, `LOGIN_SUCCESS`, `LOGIN_FAILED`, `LOGIN_BLOCKED`, `TOKEN_REFRESHED`,
+  `TOKEN_REUSE_DETECTED`, `LOGOUT`, `SESSION_REVOKED`, `SESSIONS_REVOKED`, `PROFILE_UPDATED`,
+  `ACCOUNT_STATUS_CHANGED`, `ROLES_CHANGED`. Audit rows store hashed IP addresses, trace ID
+  and truncated user agent only. Passwords, tokens and raw email addresses are never logged.
+- Input validation: Zod strict objects reject unknown fields on every auth/user/admin body
+  and query. Error responses list paths and messages only, never rejected values.
+- Admin guard rails: an administrator cannot change their own status or roles.
+- First Super Admin bootstrap: `npm run auth:create-admin` with `ADMIN_EMAIL` and
+  `ADMIN_PASSWORD` environment variables. No default or hardcoded credentials exist.
+
+Still planned after this foundation:
+
+- OTP delivery endpoints (6 digits, HMAC-SHA-256 hash, 10-minute expiry, max 5 attempts,
+  60-second resend) and email/SMS transports.
+- Password reset flow and an online breach-list check (for example Have I Been Pwned k-anonymity)
+  at registration and password change.
+- Email verification flow (new accounts stay `PENDING_VERIFICATION` until an admin activates
+  them, or until the OTP verification is added).
 
 ## 4. Authorization (Phase 3+)
 
