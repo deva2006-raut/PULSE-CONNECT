@@ -10,6 +10,11 @@ import {
   adminSetStatusSchema,
   idParamSchema,
 } from '../auth/schemas.ts'
+import {
+  adminFacilityListQuerySchema,
+  verifyFacilitySchema,
+} from '../facilities/schemas.ts'
+import { listAdminFacilities, reviewFacilityVerification } from '../facilities/service.ts'
 import { linkStaffSchema } from '../requests/schemas.ts'
 import { linkHospitalStaff } from '../requests/service.ts'
 import { listUsers, updateUserRoles, updateUserStatus } from '../users/service.ts'
@@ -21,15 +26,16 @@ export interface AdminRouterDeps {
 export function createAdminRouter(deps: AdminRouterDeps): Router {
   const { client } = deps
   const router = Router()
-  router.use(createAuthenticate(client), requirePermission('users.manage'))
+  router.use(createAuthenticate(client))
 
-  router.get('/users', async (req, res) => {
+  // --- User administration (users.manage) ---
+  router.get('/users', requirePermission('users.manage'), async (req, res) => {
     const query = parseInput(adminListUsersQuerySchema, { ...req.query })
     const result = await listUsers(client, query)
     res.json(result)
   })
 
-  router.patch('/users/:id/status', async (req, res) => {
+  router.patch('/users/:id/status', requirePermission('users.manage'), async (req, res) => {
     if (!req.auth) throw new AppError(401, 'UNAUTHENTICATED', 'Authentication required.')
     const { id } = parseInput(idParamSchema, req.params)
     const input = parseInput(adminSetStatusSchema, req.body)
@@ -37,7 +43,7 @@ export function createAdminRouter(deps: AdminRouterDeps): Router {
     res.json({ user })
   })
 
-  router.patch('/users/:id/roles', async (req, res) => {
+  router.patch('/users/:id/roles', requirePermission('users.manage'), async (req, res) => {
     if (!req.auth) throw new AppError(401, 'UNAUTHENTICATED', 'Authentication required.')
     const { id } = parseInput(idParamSchema, req.params)
     const input = parseInput(adminSetRolesSchema, req.body)
@@ -57,6 +63,35 @@ export function createAdminRouter(deps: AdminRouterDeps): Router {
       res.status(201).json(result)
     },
   )
+
+  // --- Facility verification review (verifications.review) ---
+  router.get('/hospitals', requirePermission('verifications.review'), async (req, res) => {
+    const query = parseInput(adminFacilityListQuerySchema, { ...req.query })
+    const result = await listAdminFacilities(client, 'HOSPITAL', query)
+    res.json(result)
+  })
+
+  router.get('/blood-banks', requirePermission('verifications.review'), async (req, res) => {
+    const query = parseInput(adminFacilityListQuerySchema, { ...req.query })
+    const result = await listAdminFacilities(client, 'BLOOD_BANK', query)
+    res.json(result)
+  })
+
+  router.post('/hospitals/:id/verification', requirePermission('verifications.review'), async (req, res) => {
+    if (!req.auth) throw new AppError(401, 'UNAUTHENTICATED', 'Authentication required.')
+    const { id } = parseInput(idParamSchema, req.params)
+    const input = parseInput(verifyFacilitySchema, req.body)
+    const result = await reviewFacilityVerification(client, req.auth, 'HOSPITAL', id, input, requestMeta(req))
+    res.json(result)
+  })
+
+  router.post('/blood-banks/:id/verification', requirePermission('verifications.review'), async (req, res) => {
+    if (!req.auth) throw new AppError(401, 'UNAUTHENTICATED', 'Authentication required.')
+    const { id } = parseInput(idParamSchema, req.params)
+    const input = parseInput(verifyFacilitySchema, req.body)
+    const result = await reviewFacilityVerification(client, req.auth, 'BLOOD_BANK', id, input, requestMeta(req))
+    res.json(result)
+  })
 
   return router
 }

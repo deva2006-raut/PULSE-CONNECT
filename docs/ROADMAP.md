@@ -122,23 +122,34 @@ admin SOS monitor, real-time web updates.
 
 ---
 
-## PHASE 5 — Hospital and Blood Bank Management
+## PHASE 5 — Hospital and Blood Bank Management ⏳ (backend + web console done)
 
 Deliverables:
 
-- Hospital staff accounts and scoped dashboards; inventory visibility by permission.
-- Blood bank inventory units, expiry alerts, low-stock thresholds.
-- Reservation, release, fulfil flows with row-level locking.
-- Transfer request → approve/reject → dispatch → receive, for bank-to-bank and
-  bank-to-hospital. Traceability per unit.
-- Inventory audit history and reports.
+- [x] Hospital registration and verification workflow; profile, address and contact management
+  (address encrypted at rest); staff linking with roles; scoped dashboards; incoming SOS visibility.
+- [x] Blood bank registration/verification, staff roles, component-wise inventory with collection,
+  screening/testing status, expiry tracking and `QUARANTINED` state; reservations, release, fulfil,
+  adjustment with audit logs; low-stock and near-expiry alerts.
+- [x] Reservation, release and fulfil flows with atomic conditional updates inside transactions
+  (concurrent reservation test proves one unit cannot be reserved twice).
+- [x] Transfer request → approve/reject → dispatch → receive, for bank-to-bank and bank-to-hospital,
+  plus verified network availability and per-unit traceability via `TransferItem` and audit history.
+- [x] Inventory audit history (`AuditLog` actions) and dashboard APIs. CSV/PDF reports are deferred.
+- [x] Web: `Hospitals & banks (API)` view backed by real endpoints (registration, verification queue,
+  hospital dashboard/requests/profile/staff, blood bank dashboard/inventory/reservations/alerts,
+  network and transfers). Synthetic records are labelled; no fake inventory is shown.
 
 Acceptance checks:
 
-- Concurrent reservation test: one unit cannot be reserved twice.
-- Expiry sweep test marks expired units and raises alerts.
-- Transfer state machine tests including invalid transitions.
-- Audit log entry for every transition.
+- [x] Concurrent reservation test: one unit cannot be reserved twice.
+- [x] Expiry sweep test marks expired units, closes overdue reservations and raises alerts.
+- [x] Transfer state machine tests including invalid transitions and concurrent approvals.
+- [x] Audit log entry for every facility, inventory and transfer transition.
+- [x] Phase 5 migration (`20261222142924_add_inventory_quarantined_status`) is additive; no drift.
+
+Deferred to later phases: background expiry jobs (sweep is lazy + explicit endpoint), document upload
+storage, reports exports, real-time updates.
 
 ---
 

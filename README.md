@@ -15,8 +15,8 @@ smart matching, multilingual assistance and location-based search across India.
 | Path | What it is | Status |
 | --- | --- | --- |
 | `src/`, `public/`, `index.html`, `vite.config.ts` | React 19 + TypeScript + Vite web app | Existing demo UI (in-memory data, demo mode) |
-| `server/` | Node.js + Express 5 + TypeScript + Prisma 7 API | Phase 4: JWT auth, RBAC, SOS requests, donor matching, lifecycle, hospitals directory |
-| `docs/` | Audit, architecture, database, API, security, 9-phase roadmap, costs | Phase 4 (OpenAPI JSON in `docs/openapi.json`) |
+| `server/` | Node.js + Express 5 + TypeScript + Prisma 7 API | Phase 5: JWT auth, RBAC, SOS requests, donor matching, hospitals, blood banks, inventory, transfers, network availability |
+| `docs/` | Audit, architecture, database, API, security, 9-phase roadmap, costs | Phase 5 (OpenAPI JSON in `docs/openapi.json`) |
 | `docker-compose.yml` | Local PostgreSQL 17 + Redis 7 for development | Phase 1 |
 | `.github/workflows/ci.yml` | CI: web lint/build, API migrate, schema/typecheck/tests, OpenAPI diff check | Phase 2 |
 | `ai-service/`, `mobile/` | FastAPI AI service, Expo Android app | Planned (Phases 6–7) |
@@ -103,6 +103,17 @@ Endpoints (live now):
 | `GET /api/v1/matches` | Matches offered to the caller's own donor profile (no patient identity). |
 | `POST /api/v1/matches/:id/accept` | Donor accepts an open match. |
 | `POST /api/v1/matches/:id/decline` | Donor declines; triggers backup wave when wave 1 is exhausted. |
+| `POST /api/v1/hospitals/register`, `GET /api/v1/hospitals/mine`, `GET/PATCH /api/v1/hospitals/:id` | Hospital registration (PENDING), owned list, profile/address/contact management. |
+| `GET /api/v1/hospitals/:id/dashboard`, `GET /api/v1/hospitals/:id/requests` | Hospital dashboard and incoming SOS requests for authorized staff. |
+| `GET/POST /api/v1/hospitals/:id/staff`, `PATCH /api/v1/hospitals/:id/staff/:staffId` | Hospital staff list, linking, role and active state. |
+| `POST /api/v1/blood-banks/register`, `GET /api/v1/blood-banks/mine`, `GET/PATCH /api/v1/blood-banks/:id` | Blood bank registration, owned list, profile management. |
+| `GET /api/v1/blood-banks/:id/dashboard`, `GET/POST/PATCH /api/v1/blood-banks/:id/staff...` | Blood bank dashboard and staff management. |
+| `GET/POST /api/v1/blood-banks/:bankId/inventory`, `GET .../summary`, `GET .../alerts`, `POST .../expire` | Component-wise inventory, filters, summary, low-stock/near-expiry alerts, expiry sweep. |
+| `GET .../inventory/reservations`, `POST .../reservations/:id/release` or `/fulfill`, `GET .../units/:unitId`, `POST .../units/:unitId/screening`, `/quarantine`, `/discard`, `/adjust`, `/reserve` | Reservations and audited stock transitions with atomic validation. |
+| `POST/GET /api/v1/transfers`, `GET /api/v1/transfers/:id`, `GET /api/v1/transfers/:id/history` | Create/list transfers, read details, read transfer audit history. |
+| `POST /api/v1/transfers/:id/approve`, `/reject`, `/dispatch`, `/receive`, `/cancel` | Transfer workflow actions with party checks and unit holds. |
+| `GET /api/v1/network/availability` | Verified facility network with aggregate component availability only. |
+| `GET /api/v1/admin/hospitals`, `/admin/blood-banks`, `POST /api/v1/admin/hospitals/:id/verification`, `/admin/blood-banks/:id/verification` | Facility verification queue and decisions (`verifications.review`). |
 
 ### Authentication quick start
 
@@ -139,6 +150,24 @@ ADMIN_EMAIL=you@example.com ADMIN_PASSWORD='a-strong-password-1' npm run auth:cr
    blood-bank staff confirm compatibility, eligibility and every transfusion decision. No real
    SMS, email or push notification is sent in Phase 4.
 
+### Phase 5 hospital and blood bank quick start
+
+1. Apply migrations (`npm run prisma:migrate:deploy`) and regenerate the client (`npm run prisma:generate`).
+   The only Phase 5 migration is `20261222142924_add_inventory_quarantined_status` (adds the
+   `QUARANTINED` value to `InventoryStatus`).
+2. In the web app, open **Hospitals & banks (API)**. Sign in with an account that has permission
+   (for example the Super Admin created above).
+3. Register a hospital or blood bank. It starts `PENDING`; the creator becomes its admin staff.
+   As Super Admin, verify it from the verification queue or with
+   `POST /api/v1/admin/hospitals/:id/verification` / `POST /api/v1/admin/blood-banks/:id/verification`.
+4. Blood bank admins add synthetic units, record screening results, reserve/release stock,
+   run the expiry sweep and view low-stock/near-expiry alerts. Unscreened units stay `QUARANTINED`.
+5. Verified facilities appear in the network. Hospital or blood bank staff can create a transfer
+   request for their own organisation; the sending blood bank approves and dispatches it; the
+   receiving organisation confirms receipt. Every step is audited.
+6. Inventory numbers are stock records only, not clinical compatibility or transfusion advice.
+   Seed/demo records are labelled `Synthetic demo`; no real notifications are sent.
+
 Roles seeded: `DONOR`, `PATIENT`, `HOSPITAL_STAFF`, `HOSPITAL_ADMIN`, `BLOOD_BANK_STAFF`,
 `BLOOD_BANK_ADMIN`, `ADMIN` (Super Admin). See [`docs/API.md`](docs/API.md) and
 [`docs/SECURITY.md`](docs/SECURITY.md).
@@ -151,7 +180,7 @@ after you change the API definition. CI fails when the file is out of date.
 | File | Purpose |
 | --- | --- |
 | `.env.example` | Web app: `VITE_LOCATION_API_URL`, `VITE_API_BASE_URL` |
-| `server/.env.example` | API: mode, port, CORS, `DATABASE_URL`, `TEST_DATABASE_URL`, Redis, JWT, `FIELD_ENCRYPTION_KEY`, `SOS_CREATE_LIMIT_PER_HOUR`, push, AI |
+| `server/.env.example` | API: mode, port, CORS, `DATABASE_URL`, `TEST_DATABASE_URL`, Redis, JWT, `FIELD_ENCRYPTION_KEY` (also encrypts facility addresses), `SOS_CREATE_LIMIT_PER_HOUR`, push, AI |
 | `.env` (web) | `VITE_API_BASE_URL` for the Live SOS API view (default `http://localhost:4000/api/v1`) |
 
 Copy each example to `.env` locally. `.env` files are git-ignored. Never commit secrets.
@@ -159,8 +188,9 @@ Copy each example to `.env` locally. `.env` files are git-ignored. Never commit 
 ## Demo mode vs production mode
 
 - `APP_MODE=demo` (default): legacy web screens use in-memory sample data (badge `Demo UI · sample data`).
-  The **Live SOS (API)** screen reads real database records through the API (badge `Live API data`)
-  and marks seeded synthetic records with `Synthetic demo` labels. API seeds use synthetic records only.
+  The **Live SOS (API)** and **Hospitals & banks (API)** screens read real database records through
+  the API (badge `Live API data`) and mark seeded synthetic records with `Synthetic demo` labels.
+  API seeds use synthetic records only.
 - `APP_MODE=production`: requires `NODE_ENV=production`, refuses demo seed data and
   requires real secrets. No public deployment without owner approval.
 

@@ -171,6 +171,7 @@ enum DevicePlatform {
 enum InventoryStatus {
   AVAILABLE
   RESERVED
+  QUARANTINED
   ISSUED
   IN_TRANSIT
   TRANSFERRED

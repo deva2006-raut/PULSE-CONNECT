@@ -11,9 +11,13 @@ import { requestId } from './middleware/requestId.ts'
 import type { AuthRateLimitOptions } from './middleware/rateLimit.ts'
 import { createAdminRouter } from './modules/admin/router.ts'
 import { createAuthRouter } from './modules/auth/router.ts'
+import { createBloodBanksRouter } from './modules/bloodbanks/router.ts'
 import { createHospitalsRouter } from './modules/hospitals/router.ts'
+import { createInventoryRouter } from './modules/inventory/router.ts'
 import { createMatchesRouter } from './modules/matches/router.ts'
+import { createNetworkRouter } from './modules/network/router.ts'
 import { createRequestsRouter } from './modules/requests/router.ts'
+import { createTransfersRouter } from './modules/transfers/router.ts'
 import { createUsersRouter } from './modules/users/router.ts'
 import { docsRouter } from './routes/docs.ts'
 import { createHealthRouter } from './routes/health.ts'
@@ -72,6 +76,10 @@ export function createApp(options: AppOptions = {}): Express {
   app.use('/api/v1/requests', createRequestsRouter({ client, rateLimit: options.requestRateLimit }))
   app.use('/api/v1/matches', createMatchesRouter({ client }))
   app.use('/api/v1/hospitals', createHospitalsRouter({ client }))
+  app.use('/api/v1/blood-banks', createBloodBanksRouter({ client }))
+  app.use('/api/v1/blood-banks/:bankId/inventory', createInventoryRouter({ client }))
+  app.use('/api/v1/transfers', createTransfersRouter({ client }))
+  app.use('/api/v1/network', createNetworkRouter({ client }))
 
   app.use(notFoundHandler)
   app.use(errorHandler)

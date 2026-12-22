@@ -121,32 +121,77 @@ Socket.IO real-time events (`request:created`, `request:updated`, `match:notifie
 - `POST /notifications/:id/read`, `POST /notifications/read-all`
 - `POST /devices` / `DELETE /devices/:id` register push token
 
-### Hospitals and blood banks (`/blood-banks`, extended `/hospitals`) — Phase 5
+### Hospitals (`/hospitals`) — live (Phases 4–5)
 
-- `POST /hospitals/register`, `GET /hospitals/:id` (the minimal `GET /hospitals` directory is live in Phase 4)
-- `GET/POST/DELETE /hospitals/:id/staff` (admin staff linking is live at `POST /admin/hospitals/:id/staff`)
-- `GET /hospitals/:id/requests`, `GET /hospitals/:id/reports`
-- `POST /blood-banks/register`, `GET /blood-banks`
+- `GET /hospitals?state=&district=&limit=` — verified directory (Phase 4), minimal fields only.
+- `POST /hospitals/register` — any authenticated account. Strict body: `name`, `registrationNumber`, `type`, `phone` (E.164), optional `email`, `state`, `district`, `city`, optional `area`, `address` (stored encrypted), `documentType`. Creates a `PENDING` hospital with a `VerificationRecord`, links the creator as active hospital admin staff and grants the `HOSPITAL_ADMIN` role on the next request. Returns `201 { hospital }`.
+- `GET /hospitals/mine` — `hospitals.manage.own`. Owner view of hospitals where the caller has an active staff link (admin sees all). `{ items }`.
+- `GET /hospitals/:id` — active staff/admin get `{ hospital, view: "owner" }` with decrypted address; other accounts get a minimal public view for `VERIFIED` hospitals only (`{ hospital, view: "public" }`), or 404.
+- `PATCH /hospitals/:id` — `hospitals.manage.own` + hospital staff scope. Update `name`, `type`, `phone`, `email`, `state`, `district`, `city`, `area`, `address`, `latitude`+`longitude`. Audited; address stays encrypted at rest.
+- `GET /hospitals/:id/dashboard` — `hospitals.manage.own` + hospital staff scope. Returns hospital profile, request totals/open counts/per-status counts/recent requests, staff counts and linked blood banks.
+- `GET /hospitals/:id/requests?status=&limit=&cursor=` — `hospitals.manage.own` + hospital staff scope. Incoming SOS requests for that hospital only, `{ items, nextCursor }`.
+- `GET/POST /hospitals/:id/staff`, `PATCH /hospitals/:id/staff/:staffId` — `hospital_staff.manage` + hospital staff scope (or platform admin). Link `{ userId, staffRole? }`; staff role `ADMIN` (case-insensitive) assigns `HOSPITAL_ADMIN`, any other role assigns `HOSPITAL_STAFF`. PATCH `{ staffRole?, isActive? }`. Self-deactivation returns 400. All changes audited.
 
-### Inventory and transfers (`/inventory`, `/transfers`) — Phase 5
+### Blood banks (`/blood-banks`) — live (Phase 5)
 
-- `GET /inventory/summary`, `GET /inventory/units`, `POST /inventory/units`,
-  `PATCH /inventory/units/:id`
-- `POST /inventory/units/:id/reserve`, `POST /reservations/:id/release`,
-  `POST /reservations/:id/fulfill`
-- `POST /transfers` (request), `POST /transfers/:id/approve|reject|dispatch|receive`
-- `GET /inventory/expiring`, `GET /inventory/alerts`
+- `POST /blood-banks/register` — any authenticated account. Body like hospital registration with `licenseNumber` and optional `hospitalId`. Creates `PENDING` blood bank + `VerificationRecord`; creator becomes blood bank admin staff (`BLOOD_BANK_ADMIN`). Returns `201 { bloodBank }`.
+- `GET /blood-banks/mine` — `bloodbanks.manage.own`, owner view.
+- `GET /blood-banks/:id` — owner view for active staff/admin; minimal public view for `VERIFIED` banks only, else 404.
+- `PATCH /blood-banks/:id` — `bloodbanks.manage.own` + bank staff scope. Update `name`, `hospitalId`, `phone`, `email`, `state`, `district`, `city`, `area`, `address`, `latitude`+`longitude`.
+- `GET /blood-banks/:id/dashboard` — `bloodbanks.manage.own` + bank staff scope. Returns profile, inventory summary, low-stock and near-expiry alerts, active reservation count and open transfer counts.
+- `GET/POST /blood-banks/:id/staff`, `PATCH /blood-banks/:id/staff/:staffId` — `bloodbank_staff.manage` + bank staff scope (or platform admin). Role `ADMIN` assigns `BLOOD_BANK_ADMIN`, others assign `BLOOD_BANK_STAFF`.
 
-### Hospitals-to-hospitals coordination — Phase 5
+### Inventory (`/blood-banks/:bankId/inventory`) — live (Phase 5)
 
-Uses `/transfers` with `toHospitalId` and a `fromBloodBankId` of the supplying bank.
+All routes require an active staff link to the blood bank (or platform admin). Reads require `inventory.read`; writes require `inventory.manage`. Every operation first runs a lazy expiry sweep that marks overdue `AVAILABLE`, `RESERVED` and `QUARANTINED` units as `EXPIRED`, closes overdue active reservations as `EXPIRED`, and writes `INVENTORY_EXPIRED` audit rows. Effective states are `AVAILABLE`, `RESERVED`, `QUARANTINED`, `EXPIRED`, `ISSUED`, `IN_TRANSIT`, `TRANSFERRED`, `DISCARDED`.
 
-### Admin (`/admin`) — Phases 3–5
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/` | Filters: `component`, `bloodGroup`, `state`, `expiringWithinDays`, `limit`, `cursor`. `{ items, nextCursor }`. |
+| POST | `/` | Add a collection/stock unit: `component`, `bloodGroup`, `collectionDate`, optional `expiryDate` (default collection date + shelf life), `screeningStatus` (`PENDING` default), optional `unitCode`, `storageLocation`, `note`. Screening `PENDING`/`FAILED` starts `QUARANTINED`; `PASSED`/`NOT_REQUIRED` starts `AVAILABLE`. Future collection dates, expiry on or before collection, and already-expired units are rejected (400). |
+| GET | `/summary` | Component × blood group counts for all states plus thresholds, low-stock and near-expiry alerts. |
+| GET | `/alerts?withinDays=3` | `{ lowStock, nearExpiry, thresholds, withinDays }`. Low-stock thresholds (available units only): whole blood 5, packed RBC 8, platelets 4, plasma 5, cryoprecipitate 4. Near-expiry lists unexpired available or reserved units in the window. |
+| POST | `/expire` | Run the expiry sweep explicitly. Returns `{ expiredUnits, expiredReservations, expiredUnitCodes }`. |
+| GET | `/reservations?status=&limit=` | List reservations, `{ items }`. |
+| POST | `/reservations/:reservationId/release` | Release an active reservation and return the unit to `AVAILABLE`. |
+| POST | `/reservations/:reservationId/fulfill` | Fulfil an active reservation; unit becomes `ISSUED`. |
+| GET | `/units/:unitId` | Read one unit. |
+| POST | `/units/:unitId/screening` | `{ screeningStatus: "PASSED" | "FAILED" | "NOT_REQUIRED", note? }`. Only `QUARANTINED` units. Cleared results release the unit to `AVAILABLE`; failed results keep it `QUARANTINED`. |
+| POST | `/units/:unitId/quarantine` | `{ reason }`. Only `AVAILABLE` unexpired units. |
+| POST | `/units/:unitId/discard` | `{ reason }`. Only `QUARANTINED` or `EXPIRED` units. |
+| POST | `/units/:unitId/adjust` | `{ expiryDate?, storageLocation?, reason }`. Only `AVAILABLE` or `QUARANTINED`; reason required; audited. |
+| POST | `/units/:unitId/reserve` | Optional `{ requestId?, expiresAt?, notes? }`. Atomic conditional update inside a transaction: only an `AVAILABLE`, screening-cleared, unexpired unit can become `RESERVED`, so concurrent attempts cannot double-reserve or create negative stock. Default hold 24 hours, maximum 7 days. |
 
-- `GET /admin/users`, `PATCH /admin/users/:id/status`
-- `GET /admin/sos`, `GET /admin/flags`, `POST /admin/flags/:id/review`
-- `GET /admin/audit-logs`
-- `GET /admin/analytics/overview`
+Invalid state transitions return 409 `CONFLICT`; validation errors return 400 `VALIDATION_ERROR`. Stock changes write `AuditLog` rows (`INVENTORY_UNIT_ADDED`, `INVENTORY_SCREENING_UPDATED`, `INVENTORY_UNIT_QUARANTINED`, `INVENTORY_UNIT_DISCARDED`, `INVENTORY_UNIT_ADJUSTED`, `INVENTORY_RESERVED`, `INVENTORY_RESERVATION_RELEASED`, `INVENTORY_RESERVATION_FULFILLED`, `INVENTORY_EXPIRED`).
+
+### Transfers (`/transfers`) and network (`/network`) — live (Phase 5)
+
+All routes require `transfers.manage`. Transfers are created by active staff of the receiving hospital or blood bank (or platform admin) and require a `VERIFIED` sending blood bank and `VERIFIED` receiving facility.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/transfers` | `{ fromBloodBankId, toHospitalId | toBloodBankId, unitIds[1..10], note? }`. Exactly one receiver. Units must belong to the sender, be `AVAILABLE`, screening-cleared, unexpired and not already in any transfer. Creates `REQUESTED` transfer. |
+| GET | `/transfers?status=&limit=&cursor=` | Transfers where the caller's organisations are sender or receiver (platform admin sees all). |
+| GET | `/transfers/:id` | Related organisations or platform admin; others get 404. |
+| GET | `/transfers/:id/history` | `{ items }` of transfer audit actions (`TRANSFER_*`). |
+| POST | `/transfers/:id/approve` | Sending blood bank staff/admin. `REQUESTED → APPROVED`; atomically moves units `AVAILABLE → RESERVED`. |
+| POST | `/transfers/:id/reject` | Sending blood bank staff/admin; `{ reason }` required. `REQUESTED → REJECTED`. |
+| POST | `/transfers/:id/dispatch` | Sending blood bank staff/admin; optional `{ note }`. `APPROVED → DISPATCHED`; units `RESERVED → IN_TRANSIT`. |
+| POST | `/transfers/:id/receive` | Receiving organisation staff/admin. `DISPATCHED → RECEIVED`; units `IN_TRANSIT → TRANSFERRED` and `receivedAt` recorded. |
+| POST | `/transfers/:id/cancel` | `REQUESTED` by either party; `APPROVED` by sender only; optional `{ reason }`. Releases held units back to `AVAILABLE`. |
+| GET | `/network/availability?state=&district=&kind=&component=&bloodGroup=&limit=` | Verified blood banks with aggregate counts of `AVAILABLE`, screening-cleared, unexpired units per component and blood group, plus verified hospitals. No unit codes, addresses or contacts. |
+
+Terminal statuses (`RECEIVED`, `REJECTED`, `CANCELLED`) reject further transitions with 409. Wrong party actions return 403; unrelated organisations receive 404.
+
+### Admin (`/admin`) — live (Phases 3–5)
+
+Each route checks its own permission: `users.manage` for user routes, `hospital_staff.manage` for staff linking and `verifications.review` for facility verification.
+
+- `GET /admin/users`, `PATCH /admin/users/:id/status`, `PATCH /admin/users/:id/roles`
+- `POST /admin/hospitals/:id/staff`
+- `GET /admin/hospitals?verificationStatus=&limit=&cursor=`, `GET /admin/blood-banks?verificationStatus=&limit=&cursor=` — `verifications.review`; list facilities for review.
+- `POST /admin/hospitals/:id/verification`, `POST /admin/blood-banks/:id/verification` — `verifications.review`; body `{ decision: "VERIFIED" | "REJECTED" | "EXPIRED", notes? }`. `REJECTED` requires notes. Allowed transitions: `PENDING`/`UNVERIFIED` → `VERIFIED`/`REJECTED`; `REJECTED`/`EXPIRED` → `VERIFIED`; `VERIFIED` → `EXPIRED`; anything else returns 409. Each decision is audited.
+- Planned: `GET /admin/sos`, `GET /admin/flags`, `POST /admin/flags/:id/review`, `GET /admin/audit-logs`, `GET /admin/analytics/overview`.
 
 ### TrustGuard (`/trust`) — Phase 4
 
@@ -183,7 +228,7 @@ Redis readiness is planned for Phase 4, when the first background jobs arrive.
 
 ## 3. Role-based access summary
 
-Phase 4 live permissions seeded: `matches.respond` (DONOR); `requests.verify`, `requests.coordinate` (HOSPITAL_STAFF, HOSPITAL_ADMIN); `requests.create`, `requests.read`, `requests.cancel.own` (PATIENT, HOSPITAL_STAFF, HOSPITAL_ADMIN, ADMIN as seeded); `requests.read.any` and all permissions for `ADMIN`. Free-text hospital requests (no `hospitalId`) can be verified or coordinated by `ADMIN` only. Seeded reference totals: 20 permissions, 7 roles, 52 role-permission links.
+Live permissions seeded (Phases 4–5 use the same 20 permissions, 7 roles, 52 links): `matches.respond` (DONOR); `requests.verify`, `requests.coordinate` (HOSPITAL_STAFF, HOSPITAL_ADMIN); `requests.create`, `requests.read`, `requests.cancel.own` (PATIENT, HOSPITAL_STAFF, HOSPITAL_ADMIN, ADMIN as seeded); `hospitals.manage.own`, `bloodbanks.manage.own`, `inventory.read`, `inventory.manage`, `transfers.manage`, `hospital_staff.manage`, `bloodbank_staff.manage`, `verifications.review`; `requests.read.any` and all permissions for `ADMIN`. A platform admin is an account with `requests.read.any` and bypasses organisation scope. Organisation actions still require an active staff link for other accounts. Free-text hospital requests (no `hospitalId`) can be verified or coordinated by `ADMIN` only.
 
 
 | Action | Donor | Patient/attendant | Hospital staff | Blood bank staff | Admin |

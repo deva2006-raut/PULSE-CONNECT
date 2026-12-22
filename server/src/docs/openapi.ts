@@ -67,12 +67,24 @@ const requestBody = (schemaRef: string, required = true) => ({
   required,
   content: { 'application/json': { schema: { $ref: schemaRef } } },
 })
+const ok = (description: string, schemaRef?: string) => ({
+  description,
+  content: { 'application/json': { schema: schemaRef ? { $ref: schemaRef } : { type: 'object' } } },
+})
+const orgErrors = {
+  '400': { $ref: '#/components/responses/ValidationError' },
+  '401': { $ref: '#/components/responses/Error' },
+  '403': { $ref: '#/components/responses/Error' },
+  '404': { $ref: '#/components/responses/Error' },
+  '409': { $ref: '#/components/responses/Error' },
+}
+const uuidPathParam = (name: string) => ({ name, in: 'path', required: true, schema: { type: 'string', format: 'uuid' } })
 
 export const openApiDocument = {
   openapi: '3.1.0',
   info: {
     title: 'PULSE CONNECT API',
-    version: '0.3.0',
+    version: '0.4.0',
     description:
       'Backend API for the PULSE CONNECT healthcare emergency and blood resource platform. ' +
       'Phase 2 adds health, readiness and documentation endpoints. ' +
@@ -80,7 +92,11 @@ export const openApiDocument = {
       'Phase 4 adds the SOS request workflow: creation, verification, donor matching with published ' +
       'ABO/Rh candidate rules, donor accept/decline responses, backup escalation, coordination ' +
       'lifecycle, status history and audit logs. The engine proposes candidates only; qualified ' +
-      'hospital and blood-bank staff decide compatibility, eligibility and fulfillment.',
+      'hospital and blood-bank staff decide compatibility, eligibility and fulfillment. ' +
+      'Phase 5 adds hospital and blood bank registration and verification, staff linking, hospital dashboards ' +
+      'and incoming request visibility, component-wise inventory with reservations, expiry sweeps, alerts and ' +
+      'audit logs, plus a verified facility network and blood component transfer workflow. Facility addresses ' +
+      'are encrypted at rest; inventory states are stock records and never clinical decisions.',
     license: { name: 'MIT' },
   },
   servers: [{ url: 'http://127.0.0.1:4000/api/v1', description: 'Local development' }],
@@ -92,7 +108,11 @@ export const openApiDocument = {
     { name: 'Admin', description: 'Account administration and hospital staff linking' },
     { name: 'Requests', description: 'SOS request creation, verification, matching and coordination lifecycle' },
     { name: 'Matches', description: 'Donor match responses (accept / decline)' },
-    { name: 'Hospitals', description: 'Verified hospital directory for request forms' },
+    { name: 'Hospitals', description: 'Hospital directory, registration, profiles, dashboards, requests and staff' },
+    { name: 'BloodBanks', description: 'Blood bank registration, profiles, dashboards and staff' },
+    { name: 'Inventory', description: 'Component-wise blood inventory, reservations, adjustments and alerts' },
+    { name: 'Transfers', description: 'Blood component transfer requests, approvals, dispatch and receipt' },
+    { name: 'Network', description: 'Verified facility network and aggregate component availability' },
   ],
   paths: {
     '/health': {
@@ -712,6 +732,425 @@ export const openApiDocument = {
         },
       },
     },
+    // --- Phase 5: hospitals, blood banks, inventory, transfers, network ---
+    '/hospitals/register': {
+      post: {
+        tags: ['Hospitals'],
+        summary: 'Register a hospital (status PENDING until verified)',
+        description: 'Any authenticated account may register. The creator is linked as active hospital admin staff. Address is stored encrypted and returned only to owners.',
+        security: bearerAuth,
+        requestBody: requestBody('#/components/schemas/OrgRegisterHospitalRequest'),
+        responses: { '201': ok('Hospital registered', '#/components/schemas/HospitalResponse'), ...orgErrors },
+      },
+    },
+    '/hospitals/mine': {
+      get: {
+        tags: ['Hospitals'],
+        summary: 'List hospitals managed by the current account (owner view)',
+        security: bearerAuth,
+        responses: { '200': ok('Owned hospitals', '#/components/schemas/HospitalListResponse'), ...orgErrors },
+      },
+    },
+    '/hospitals/{id}': {
+      get: {
+        tags: ['Hospitals'],
+        summary: 'Hospital profile (owner view or minimal public view)',
+        security: bearerAuth,
+        parameters: [pathId],
+        responses: { '200': ok('Hospital profile', '#/components/schemas/HospitalProfileResponse'), ...orgErrors },
+      },
+      patch: {
+        tags: ['Hospitals'],
+        summary: 'Update owned hospital profile, address and contact',
+        description: 'Requires hospitals.manage.own and an active staff link or platform admin. Address is encrypted at rest.',
+        security: bearerAuth,
+        parameters: [pathId],
+        requestBody: requestBody('#/components/schemas/OrgUpdateFacilityRequest'),
+        responses: { '200': ok('Hospital updated', '#/components/schemas/HospitalResponse'), ...orgErrors },
+      },
+    },
+    '/hospitals/{id}/dashboard': {
+      get: {
+        tags: ['Hospitals'],
+        summary: 'Hospital dashboard (requests, staff and linked blood banks)',
+        security: bearerAuth,
+        parameters: [pathId],
+        responses: { '200': ok('Hospital dashboard'), ...orgErrors },
+      },
+    },
+    '/hospitals/{id}/requests': {
+      get: {
+        tags: ['Hospitals'],
+        summary: 'Incoming SOS requests visible to active staff of this hospital',
+        security: bearerAuth,
+        parameters: [pathId, { name: 'status', in: 'query', schema: { type: 'string' } }, { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50 } }, { name: 'cursor', in: 'query', schema: { type: 'string', format: 'uuid' } }],
+        responses: { '200': ok('Hospital SOS requests', '#/components/schemas/RequestListResponse'), ...orgErrors },
+      },
+    },
+    '/hospitals/{id}/staff': {
+      get: {
+        tags: ['Hospitals'],
+        summary: 'List hospital staff links',
+        security: bearerAuth,
+        parameters: [pathId],
+        responses: { '200': ok('Hospital staff', '#/components/schemas/StaffListResponse'), ...orgErrors },
+      },
+      post: {
+        tags: ['Hospitals'],
+        summary: 'Link an account as hospital staff',
+        description: 'Requires hospital_staff.manage. Role ADMIN assigns HOSPITAL_ADMIN; other roles assign HOSPITAL_STAFF.',
+        security: bearerAuth,
+        parameters: [pathId],
+        requestBody: requestBody('#/components/schemas/LinkOrgStaffRequest'),
+        responses: { '201': ok('Staff linked', '#/components/schemas/OrgStaffLinkResponse'), ...orgErrors },
+      },
+    },
+    '/hospitals/{id}/staff/{staffId}': {
+      patch: {
+        tags: ['Hospitals'],
+        summary: 'Update hospital staff role or active state',
+        security: bearerAuth,
+        parameters: [pathId, uuidPathParam('staffId')],
+        requestBody: requestBody('#/components/schemas/UpdateOrgStaffRequest'),
+        responses: { '200': ok('Staff updated', '#/components/schemas/OrgStaffLinkResponse'), ...orgErrors },
+      },
+    },
+    '/blood-banks/register': {
+      post: {
+        tags: ['BloodBanks'],
+        summary: 'Register a blood bank (status PENDING until verified)',
+        security: bearerAuth,
+        requestBody: requestBody('#/components/schemas/OrgRegisterBloodBankRequest'),
+        responses: { '201': ok('Blood bank registered', '#/components/schemas/BloodBankResponse'), ...orgErrors },
+      },
+    },
+    '/blood-banks/mine': {
+      get: {
+        tags: ['BloodBanks'],
+        summary: 'List blood banks managed by the current account (owner view)',
+        security: bearerAuth,
+        responses: { '200': ok('Owned blood banks', '#/components/schemas/BloodBankListResponse'), ...orgErrors },
+      },
+    },
+    '/blood-banks/{id}': {
+      get: {
+        tags: ['BloodBanks'],
+        summary: 'Blood bank profile (owner view or minimal public view)',
+        security: bearerAuth,
+        parameters: [pathId],
+        responses: { '200': ok('Blood bank profile'), ...orgErrors },
+      },
+      patch: {
+        tags: ['BloodBanks'],
+        summary: 'Update owned blood bank profile, address and contact',
+        security: bearerAuth,
+        parameters: [pathId],
+        requestBody: requestBody('#/components/schemas/OrgUpdateFacilityRequest'),
+        responses: { '200': ok('Blood bank updated', '#/components/schemas/BloodBankResponse'), ...orgErrors },
+      },
+    },
+    '/blood-banks/{id}/dashboard': {
+      get: {
+        tags: ['BloodBanks'],
+        summary: 'Blood bank dashboard (inventory summary, alerts, reservations, transfers)',
+        security: bearerAuth,
+        parameters: [pathId],
+        responses: { '200': ok('Blood bank dashboard'), ...orgErrors },
+      },
+    },
+    '/blood-banks/{id}/staff': {
+      get: {
+        tags: ['BloodBanks'],
+        summary: 'List blood bank staff links',
+        security: bearerAuth,
+        parameters: [pathId],
+        responses: { '200': ok('Blood bank staff', '#/components/schemas/StaffListResponse'), ...orgErrors },
+      },
+      post: {
+        tags: ['BloodBanks'],
+        summary: 'Link an account as blood bank staff',
+        security: bearerAuth,
+        parameters: [pathId],
+        requestBody: requestBody('#/components/schemas/LinkOrgStaffRequest'),
+        responses: { '201': ok('Staff linked', '#/components/schemas/OrgStaffLinkResponse'), ...orgErrors },
+      },
+    },
+    '/blood-banks/{id}/staff/{staffId}': {
+      patch: {
+        tags: ['BloodBanks'],
+        summary: 'Update blood bank staff role or active state',
+        security: bearerAuth,
+        parameters: [pathId, uuidPathParam('staffId')],
+        requestBody: requestBody('#/components/schemas/UpdateOrgStaffRequest'),
+        responses: { '200': ok('Staff updated', '#/components/schemas/OrgStaffLinkResponse'), ...orgErrors },
+      },
+    },
+    '/blood-banks/{bankId}/inventory': {
+      get: {
+        tags: ['Inventory'],
+        summary: 'List inventory units with effective status (available, reserved, quarantined, expired)',
+        description: 'Requires inventory.read and an active staff link to this blood bank or platform admin. Overdue units are expired by a lazy sweep before reading.',
+        security: bearerAuth,
+        parameters: [uuidPathParam('bankId'), { name: 'component', in: 'query', schema: { type: 'string', enum: ['WHOLE_BLOOD', 'PACKED_RBC', 'PLATELETS', 'PLASMA', 'CRYOPRECIPITATE'] } }, { name: 'bloodGroup', in: 'query', schema: { type: 'string' } }, { name: 'state', in: 'query', schema: { type: 'string' } }, { name: 'expiringWithinDays', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 30 } }, { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 50 } }, { name: 'cursor', in: 'query', schema: { type: 'string', format: 'uuid' } }],
+        responses: { '200': ok('Inventory units', '#/components/schemas/InventoryUnitListResponse'), ...orgErrors },
+      },
+      post: {
+        tags: ['Inventory'],
+        summary: 'Add a collection / stock unit',
+        description: 'Requires inventory.manage. Unscreened units start QUARANTINED; cleared screening starts AVAILABLE. Expiry defaults from component shelf life; future collection dates and already-expired units are rejected.',
+        security: bearerAuth,
+        parameters: [uuidPathParam('bankId')],
+        requestBody: requestBody('#/components/schemas/AddInventoryUnitRequest'),
+        responses: { '201': ok('Inventory unit added', '#/components/schemas/InventoryUnitResponse'), ...orgErrors },
+      },
+    },
+    '/blood-banks/{bankId}/inventory/summary': {
+      get: {
+        tags: ['Inventory'],
+        summary: 'Component-wise inventory summary with low-stock and near-expiry alerts',
+        security: bearerAuth,
+        parameters: [uuidPathParam('bankId')],
+        responses: { '200': ok('Inventory summary'), ...orgErrors },
+      },
+    },
+    '/blood-banks/{bankId}/inventory/alerts': {
+      get: {
+        tags: ['Inventory'],
+        summary: 'Low-stock and near-expiry alerts',
+        security: bearerAuth,
+        parameters: [uuidPathParam('bankId'), { name: 'withinDays', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 30, default: 3 } }],
+        responses: { '200': ok('Inventory alerts', '#/components/schemas/InventoryAlertsResponse'), ...orgErrors },
+      },
+    },
+    '/blood-banks/{bankId}/inventory/expire': {
+      post: {
+        tags: ['Inventory'],
+        summary: 'Run the expiry sweep now (expires overdue units and active reservations)',
+        security: bearerAuth,
+        parameters: [uuidPathParam('bankId')],
+        responses: { '200': ok('Expired units', '#/components/schemas/ExpirySweepResponse'), ...orgErrors },
+      },
+    },
+    '/blood-banks/{bankId}/inventory/reservations': {
+      get: {
+        tags: ['Inventory'],
+        summary: 'List inventory reservations',
+        security: bearerAuth,
+        parameters: [uuidPathParam('bankId'), { name: 'status', in: 'query', schema: { type: 'string', enum: ['ACTIVE', 'FULFILLED', 'RELEASED', 'CANCELLED', 'EXPIRED'] } }, { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 50 } }],
+        responses: { '200': ok('Reservations', '#/components/schemas/ReservationListResponse'), ...orgErrors },
+      },
+    },
+    '/blood-banks/{bankId}/inventory/reservations/{reservationId}/release': {
+      post: {
+        tags: ['Inventory'],
+        summary: 'Release an active reservation and return the unit to AVAILABLE',
+        security: bearerAuth,
+        parameters: [uuidPathParam('bankId'), uuidPathParam('reservationId')],
+        responses: { '200': ok('Reservation released'), ...orgErrors },
+      },
+    },
+    '/blood-banks/{bankId}/inventory/reservations/{reservationId}/fulfill': {
+      post: {
+        tags: ['Inventory'],
+        summary: 'Fulfil an active reservation (unit becomes ISSUED)',
+        security: bearerAuth,
+        parameters: [uuidPathParam('bankId'), uuidPathParam('reservationId')],
+        responses: { '200': ok('Reservation fulfilled'), ...orgErrors },
+      },
+    },
+    '/blood-banks/{bankId}/inventory/units/{unitId}': {
+      get: {
+        tags: ['Inventory'],
+        summary: 'Read one inventory unit',
+        security: bearerAuth,
+        parameters: [uuidPathParam('bankId'), uuidPathParam('unitId')],
+        responses: { '200': ok('Inventory unit', '#/components/schemas/InventoryUnitResponse'), ...orgErrors },
+      },
+    },
+    '/blood-banks/{bankId}/inventory/units/{unitId}/screening': {
+      post: {
+        tags: ['Inventory'],
+        summary: 'Record screening / testing result for a quarantined unit',
+        security: bearerAuth,
+        parameters: [uuidPathParam('bankId'), uuidPathParam('unitId')],
+        requestBody: requestBody('#/components/schemas/InventoryScreeningRequest'),
+        responses: { '200': ok('Screening updated', '#/components/schemas/InventoryUnitResponse'), ...orgErrors },
+      },
+    },
+    '/blood-banks/{bankId}/inventory/units/{unitId}/quarantine': {
+      post: {
+        tags: ['Inventory'],
+        summary: 'Quarantine an available unexpired unit',
+        security: bearerAuth,
+        parameters: [uuidPathParam('bankId'), uuidPathParam('unitId')],
+        requestBody: requestBody('#/components/schemas/InventoryReasonRequest'),
+        responses: { '200': ok('Unit quarantined', '#/components/schemas/InventoryUnitResponse'), ...orgErrors },
+      },
+    },
+    '/blood-banks/{bankId}/inventory/units/{unitId}/discard': {
+      post: {
+        tags: ['Inventory'],
+        summary: 'Discard a quarantined or expired unit',
+        security: bearerAuth,
+        parameters: [uuidPathParam('bankId'), uuidPathParam('unitId')],
+        requestBody: requestBody('#/components/schemas/InventoryReasonRequest'),
+        responses: { '200': ok('Unit discarded', '#/components/schemas/InventoryUnitResponse'), ...orgErrors },
+      },
+    },
+    '/blood-banks/{bankId}/inventory/units/{unitId}/adjust': {
+      post: {
+        tags: ['Inventory'],
+        summary: 'Adjust expiry date or storage location with a reason (audited)',
+        security: bearerAuth,
+        parameters: [uuidPathParam('bankId'), uuidPathParam('unitId')],
+        requestBody: requestBody('#/components/schemas/InventoryAdjustRequest'),
+        responses: { '200': ok('Unit adjusted', '#/components/schemas/InventoryUnitResponse'), ...orgErrors },
+      },
+    },
+    '/blood-banks/{bankId}/inventory/units/{unitId}/reserve': {
+      post: {
+        tags: ['Inventory'],
+        summary: 'Atomically reserve an available unit',
+        description: 'Conditional update inside a transaction prevents double reservation and negative stock. Default hold is 24 hours, maximum 7 days.',
+        security: bearerAuth,
+        parameters: [uuidPathParam('bankId'), uuidPathParam('unitId')],
+        requestBody: requestBody('#/components/schemas/InventoryReserveRequest', false),
+        responses: { '200': ok('Unit reserved', '#/components/schemas/ReservationResponse'), ...orgErrors },
+      },
+    },
+    '/transfers': {
+      post: {
+        tags: ['Transfers'],
+        summary: 'Create a blood component transfer request',
+        description: 'Requires transfers.manage and active staff access to the receiving organisation (or platform admin). Only verified facilities can participate. Units must be AVAILABLE, screening-cleared, unexpired and not already in a transfer.',
+        security: bearerAuth,
+        requestBody: requestBody('#/components/schemas/CreateTransferRequest'),
+        responses: { '201': ok('Transfer requested', '#/components/schemas/TransferResponse'), ...orgErrors },
+      },
+      get: {
+        tags: ['Transfers'],
+        summary: 'List transfers visible to the current account organisations',
+        security: bearerAuth,
+        parameters: [{ name: 'status', in: 'query', schema: { type: 'string', enum: ['REQUESTED', 'APPROVED', 'REJECTED', 'DISPATCHED', 'RECEIVED', 'CANCELLED'] } }, { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50, default: 20 } }, { name: 'cursor', in: 'query', schema: { type: 'string', format: 'uuid' } }],
+        responses: { '200': ok('Transfers', '#/components/schemas/TransferListResponse'), ...orgErrors },
+      },
+    },
+    '/transfers/{id}': {
+      get: {
+        tags: ['Transfers'],
+        summary: 'Read a transfer (related organisations or platform admin only)',
+        security: bearerAuth,
+        parameters: [pathId],
+        responses: { '200': ok('Transfer', '#/components/schemas/TransferResponse'), ...orgErrors },
+      },
+    },
+    '/transfers/{id}/history': {
+      get: {
+        tags: ['Transfers'],
+        summary: 'Transfer status history from the audit log',
+        security: bearerAuth,
+        parameters: [pathId],
+        responses: { '200': ok('Transfer history', '#/components/schemas/TransferHistoryResponse'), ...orgErrors },
+      },
+    },
+    '/transfers/{id}/approve': {
+      post: {
+        tags: ['Transfers'],
+        summary: 'Approve a requested transfer and hold units (sending blood bank)',
+        security: bearerAuth,
+        parameters: [pathId],
+        responses: { '200': ok('Transfer approved', '#/components/schemas/TransferResponse'), ...orgErrors },
+      },
+    },
+    '/transfers/{id}/reject': {
+      post: {
+        tags: ['Transfers'],
+        summary: 'Reject a requested transfer with a reason (sending blood bank)',
+        security: bearerAuth,
+        parameters: [pathId],
+        requestBody: requestBody('#/components/schemas/TransferRejectRequest'),
+        responses: { '200': ok('Transfer rejected', '#/components/schemas/TransferResponse'), ...orgErrors },
+      },
+    },
+    '/transfers/{id}/dispatch': {
+      post: {
+        tags: ['Transfers'],
+        summary: 'Dispatch an approved transfer (sending blood bank)',
+        security: bearerAuth,
+        parameters: [pathId],
+        requestBody: requestBody('#/components/schemas/TransferDispatchRequest', false),
+        responses: { '200': ok('Transfer dispatched', '#/components/schemas/TransferResponse'), ...orgErrors },
+      },
+    },
+    '/transfers/{id}/receive': {
+      post: {
+        tags: ['Transfers'],
+        summary: 'Confirm receipt of a dispatched transfer (receiving organisation)',
+        security: bearerAuth,
+        parameters: [pathId],
+        responses: { '200': ok('Transfer received', '#/components/schemas/TransferResponse'), ...orgErrors },
+      },
+    },
+    '/transfers/{id}/cancel': {
+      post: {
+        tags: ['Transfers'],
+        summary: 'Cancel a transfer (requested by either party; approved only by sender)',
+        description: 'Cancelling an approved transfer releases held units back to AVAILABLE.',
+        security: bearerAuth,
+        parameters: [pathId],
+        requestBody: requestBody('#/components/schemas/TransferCancelRequest', false),
+        responses: { '200': ok('Transfer cancelled', '#/components/schemas/TransferResponse'), ...orgErrors },
+      },
+    },
+    '/network/availability': {
+      get: {
+        tags: ['Network'],
+        summary: 'Verified facility network with aggregate blood component availability',
+        description: 'Requires transfers.manage. Returns verified blood banks with aggregate AVAILABLE, screening-cleared, unexpired counts and verified hospitals. Never exposes unit codes, addresses or contacts.',
+        security: bearerAuth,
+        parameters: [{ name: 'state', in: 'query', schema: { type: 'string' } }, { name: 'district', in: 'query', schema: { type: 'string' } }, { name: 'kind', in: 'query', schema: { type: 'string', enum: ['HOSPITAL', 'BLOOD_BANK'] } }, { name: 'component', in: 'query', schema: { type: 'string' } }, { name: 'bloodGroup', in: 'query', schema: { type: 'string' } }, { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 50 } }],
+        responses: { '200': ok('Network availability'), ...orgErrors },
+      },
+    },
+    '/admin/hospitals': {
+      get: {
+        tags: ['Admin'],
+        summary: 'List hospitals for verification review',
+        security: bearerAuth,
+        parameters: [{ name: 'verificationStatus', in: 'query', schema: { type: 'string', enum: ['UNVERIFIED', 'PENDING', 'VERIFIED', 'REJECTED', 'EXPIRED'] } }, { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50, default: 20 } }, { name: 'cursor', in: 'query', schema: { type: 'string', format: 'uuid' } }],
+        responses: { '200': ok('Hospitals for review', '#/components/schemas/HospitalListResponse'), ...orgErrors },
+      },
+    },
+    '/admin/blood-banks': {
+      get: {
+        tags: ['Admin'],
+        summary: 'List blood banks for verification review',
+        security: bearerAuth,
+        parameters: [{ name: 'verificationStatus', in: 'query', schema: { type: 'string', enum: ['UNVERIFIED', 'PENDING', 'VERIFIED', 'REJECTED', 'EXPIRED'] } }, { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50, default: 20 } }, { name: 'cursor', in: 'query', schema: { type: 'string', format: 'uuid' } }],
+        responses: { '200': ok('Blood banks for review', '#/components/schemas/BloodBankListResponse'), ...orgErrors },
+      },
+    },
+    '/admin/hospitals/{id}/verification': {
+      post: {
+        tags: ['Admin'],
+        summary: 'Verify, reject or expire a hospital verification record',
+        description: 'Requires verifications.review. A rejection requires notes. Every decision is audited.',
+        security: bearerAuth,
+        parameters: [pathId],
+        requestBody: requestBody('#/components/schemas/VerifyFacilityRequest'),
+        responses: { '200': ok('Hospital verification updated', '#/components/schemas/HospitalResponse'), ...orgErrors },
+      },
+    },
+    '/admin/blood-banks/{id}/verification': {
+      post: {
+        tags: ['Admin'],
+        summary: 'Verify, reject or expire a blood bank verification record',
+        security: bearerAuth,
+        parameters: [pathId],
+        requestBody: requestBody('#/components/schemas/VerifyFacilityRequest'),
+        responses: { '200': ok('Blood bank verification updated', '#/components/schemas/BloodBankResponse'), ...orgErrors },
+      },
+    },
   },
   components: {
     securitySchemes: {
@@ -1156,6 +1595,134 @@ export const openApiDocument = {
           },
         },
       },
+      OrgRegisterHospitalRequest: {
+        type: 'object',
+        required: ['name', 'registrationNumber', 'phone', 'state', 'district', 'city'],
+        properties: {
+          name: { type: 'string' }, registrationNumber: { type: 'string' },
+          type: { type: 'string', enum: ['HOSPITAL', 'CLINIC', 'NURSING_HOME', 'MEDICAL_COLLEGE', 'TRAUMA_CENTRE', 'BLOOD_BANK'], default: 'HOSPITAL' },
+          phone: { type: 'string', description: 'International format, e.g. +919876543210' }, email: { type: 'string', format: 'email' },
+          state: { type: 'string' }, district: { type: 'string' }, city: { type: 'string' }, area: { type: 'string' },
+          address: { type: 'string', description: 'Stored encrypted (AES-256-GCM)' }, latitude: { type: 'number' }, longitude: { type: 'number' }, documentType: { type: 'string' },
+        },
+      },
+      OrgRegisterBloodBankRequest: {
+        type: 'object',
+        required: ['name', 'licenseNumber', 'phone', 'state', 'district', 'city'],
+        properties: {
+          name: { type: 'string' }, licenseNumber: { type: 'string' }, hospitalId: { type: 'string', format: 'uuid' },
+          phone: { type: 'string' }, email: { type: 'string', format: 'email' },
+          state: { type: 'string' }, district: { type: 'string' }, city: { type: 'string' }, area: { type: 'string' }, address: { type: 'string' },
+          latitude: { type: 'number' }, longitude: { type: 'number' }, documentType: { type: 'string' },
+        },
+      },
+      OrgUpdateFacilityRequest: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' }, type: { type: 'string' }, hospitalId: { type: ['string', 'null'], format: 'uuid' },
+          phone: { type: 'string' }, email: { type: 'string', format: 'email' },
+          state: { type: 'string' }, district: { type: 'string' }, city: { type: 'string' }, area: { type: 'string' }, address: { type: 'string' },
+          latitude: { type: 'number' }, longitude: { type: 'number' },
+        },
+      },
+      VerifyFacilityRequest: {
+        type: 'object',
+        required: ['decision'],
+        properties: { decision: { type: 'string', enum: ['VERIFIED', 'REJECTED', 'EXPIRED'] }, notes: { type: 'string', description: 'Required when decision is REJECTED' } },
+      },
+      LinkOrgStaffRequest: {
+        type: 'object',
+        required: ['userId'],
+        properties: { userId: { type: 'string', format: 'uuid' }, staffRole: { type: 'string', default: 'COORDINATOR', description: 'ADMIN grants the organisation admin role' } },
+      },
+      UpdateOrgStaffRequest: {
+        type: 'object',
+        properties: { staffRole: { type: 'string' }, isActive: { type: 'boolean' } },
+      },
+      BloodBankProfile: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' }, name: { type: 'string' }, licenseNumber: { type: 'string' }, hospitalId: { type: ['string', 'null'], format: 'uuid' },
+          phone: { type: 'string' }, email: { type: ['string', 'null'], format: 'email' }, state: { type: 'string' }, district: { type: 'string' }, city: { type: 'string' },
+          area: { type: ['string', 'null'] }, address: { type: ['string', 'null'], description: 'Owner view only; encrypted at rest' },
+          verificationStatus: { type: 'string', enum: ['UNVERIFIED', 'PENDING', 'VERIFIED', 'REJECTED', 'EXPIRED'] },
+        },
+      },
+      BloodBankResponse: { type: 'object', required: ['bloodBank'], properties: { bloodBank: { $ref: '#/components/schemas/BloodBankProfile' } } },
+      BloodBankListResponse: { type: 'object', required: ['items'], properties: { items: { type: 'array', items: { $ref: '#/components/schemas/BloodBankProfile' } }, nextCursor: { type: ['string', 'null'] } } },
+      HospitalProfileResponse: {
+        type: 'object', required: ['hospital', 'view'],
+        properties: { hospital: { type: 'object' }, view: { type: 'string', enum: ['owner', 'public'] } },
+      },
+      StaffListResponse: { type: 'object', required: ['items'], properties: { items: { type: 'array', items: { type: 'object' } } } },
+      OrgStaffLinkResponse: { type: 'object', required: ['staff'], properties: { staff: { type: 'object' } } },
+      InventoryUnit: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' }, unitCode: { type: 'string' }, bloodBankId: { type: 'string', format: 'uuid' },
+          component: { $ref: '#/components/schemas/ComponentCode' }, componentName: { type: 'string' }, bloodGroup: { $ref: '#/components/schemas/BloodGroup' },
+          collectionDate: { type: 'string', format: 'date' }, expiryDate: { type: 'string', format: 'date' },
+          status: { type: 'string', enum: ['AVAILABLE', 'RESERVED', 'QUARANTINED', 'EXPIRED', 'ISSUED', 'IN_TRANSIT', 'TRANSFERRED', 'DISCARDED'] },
+          screeningStatus: { type: 'string', enum: ['PENDING', 'PASSED', 'FAILED', 'NOT_REQUIRED'] },
+          storageLocation: { type: ['string', 'null'] }, isExpired: { type: 'boolean' }, daysToExpiry: { type: 'integer' },
+          activeReservationId: { type: ['string', 'null'], format: 'uuid' },
+        },
+      },
+      InventoryUnitResponse: { type: 'object', required: ['unit'], properties: { unit: { $ref: '#/components/schemas/InventoryUnit' } } },
+      InventoryUnitListResponse: { type: 'object', required: ['items'], properties: { items: { type: 'array', items: { $ref: '#/components/schemas/InventoryUnit' } }, nextCursor: { type: ['string', 'null'] } } },
+      AddInventoryUnitRequest: {
+        type: 'object',
+        required: ['component', 'bloodGroup', 'collectionDate'],
+        properties: {
+          unitCode: { type: 'string', description: 'Optional 4-40 letters, digits, _ or -' }, component: { $ref: '#/components/schemas/ComponentCode' }, bloodGroup: { $ref: '#/components/schemas/BloodGroup' },
+          collectionDate: { type: 'string', format: 'date' }, expiryDate: { type: 'string', format: 'date', description: 'Defaults to collection date + component shelf life' },
+          screeningStatus: { type: 'string', enum: ['PENDING', 'PASSED', 'FAILED', 'NOT_REQUIRED'], default: 'PENDING' },
+          storageLocation: { type: 'string' }, note: { type: 'string' },
+        },
+      },
+      InventoryScreeningRequest: { type: 'object', required: ['screeningStatus'], properties: { screeningStatus: { type: 'string', enum: ['PASSED', 'FAILED', 'NOT_REQUIRED'] }, note: { type: 'string' } } },
+      InventoryReasonRequest: { type: 'object', required: ['reason'], properties: { reason: { type: 'string', minLength: 2, maxLength: 300 } } },
+      InventoryAdjustRequest: { type: 'object', required: ['reason'], properties: { expiryDate: { type: 'string', format: 'date' }, storageLocation: { type: 'string' }, reason: { type: 'string', minLength: 2, maxLength: 300 } } },
+      InventoryReserveRequest: { type: 'object', properties: { requestId: { type: 'string', format: 'uuid' }, expiresAt: { type: 'string', format: 'date-time', description: 'Default 24h, maximum 7 days' }, notes: { type: 'string' } } },
+      Reservation: {
+        type: 'object',
+        properties: { id: { type: 'string', format: 'uuid' }, inventoryUnitId: { type: 'string', format: 'uuid' }, unitCode: { type: 'string' }, component: { $ref: '#/components/schemas/ComponentCode' }, bloodGroup: { $ref: '#/components/schemas/BloodGroup' }, status: { type: 'string', enum: ['ACTIVE', 'FULFILLED', 'RELEASED', 'CANCELLED', 'EXPIRED'] }, expiresAt: { type: 'string', format: 'date-time' }, requestId: { type: ['string', 'null'], format: 'uuid' } },
+      },
+      ReservationResponse: { type: 'object', required: ['reservation'], properties: { reservation: { $ref: '#/components/schemas/Reservation' } } },
+      ReservationListResponse: { type: 'object', required: ['items'], properties: { items: { type: 'array', items: { $ref: '#/components/schemas/Reservation' } } } },
+      InventoryAlertsResponse: {
+        type: 'object',
+        properties: {
+          lowStock: { type: 'array', items: { type: 'object', properties: { component: { type: 'string' }, availableUnits: { type: 'integer' }, threshold: { type: 'integer' }, shortfall: { type: 'integer' } } } },
+          nearExpiry: { type: 'array', items: { type: 'object', properties: { unitId: { type: 'string', format: 'uuid' }, unitCode: { type: 'string' }, component: { type: 'string' }, bloodGroup: { type: 'string' }, expiryDate: { type: 'string', format: 'date' }, daysLeft: { type: 'integer' } } } },
+          thresholds: { type: 'object', additionalProperties: { type: 'integer' } }, withinDays: { type: 'integer' },
+        },
+      },
+      ExpirySweepResponse: { type: 'object', required: ['expiredUnits', 'expiredReservations'], properties: { expiredUnits: { type: 'integer' }, expiredReservations: { type: 'integer' }, expiredUnitCodes: { type: 'array', items: { type: 'string' } } } },
+      CreateTransferRequest: {
+        type: 'object',
+        required: ['fromBloodBankId', 'unitIds'],
+        properties: {
+          fromBloodBankId: { type: 'string', format: 'uuid' }, toHospitalId: { type: 'string', format: 'uuid', description: 'Exactly one of toHospitalId or toBloodBankId' },
+          toBloodBankId: { type: 'string', format: 'uuid' }, unitIds: { type: 'array', minItems: 1, maxItems: 10, items: { type: 'string', format: 'uuid' } }, note: { type: 'string' },
+        },
+      },
+      TransferRejectRequest: { type: 'object', required: ['reason'], properties: { reason: { type: 'string', minLength: 2, maxLength: 300 } } },
+      TransferDispatchRequest: { type: 'object', properties: { note: { type: 'string' } } },
+      TransferCancelRequest: { type: 'object', properties: { reason: { type: 'string' } } },
+      Transfer: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' }, code: { type: 'string' }, status: { type: 'string', enum: ['REQUESTED', 'APPROVED', 'REJECTED', 'DISPATCHED', 'RECEIVED', 'CANCELLED'] },
+          fromBloodBank: { type: 'object' }, toHospital: { type: ['object', 'null'] }, toBloodBank: { type: ['object', 'null'] },
+          requestedBy: { type: 'object' }, rejectedReason: { type: ['string', 'null'] }, dispatchNote: { type: ['string', 'null'] },
+          dispatchedAt: { type: ['string', 'null'], format: 'date-time' }, receivedAt: { type: ['string', 'null'], format: 'date-time' }, createdAt: { type: 'string', format: 'date-time' },
+          items: { type: 'array', items: { type: 'object', properties: { id: { type: 'string', format: 'uuid' }, unitCode: { type: 'string' }, component: { type: 'string' }, bloodGroup: { type: 'string' }, expiryDate: { type: 'string', format: 'date' }, unitStatus: { type: 'string' }, receivedAt: { type: ['string', 'null'], format: 'date-time' } } } },
+        },
+      },
+      TransferResponse: { type: 'object', required: ['transfer'], properties: { transfer: { $ref: '#/components/schemas/Transfer' } } },
+      TransferListResponse: { type: 'object', required: ['items'], properties: { items: { type: 'array', items: { $ref: '#/components/schemas/Transfer' } }, nextCursor: { type: ['string', 'null'] } } },
+      TransferHistoryResponse: { type: 'object', required: ['items'], properties: { items: { type: 'array', items: { type: 'object', properties: { action: { type: 'string' }, actorId: { type: ['string', 'null'] }, actorRole: { type: ['string', 'null'] }, createdAt: { type: 'string', format: 'date-time' }, metadata: {} } } } } },
       ErrorResponse: {
         type: 'object',
         required: ['error'],

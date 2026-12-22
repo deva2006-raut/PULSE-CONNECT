@@ -88,9 +88,10 @@ IP addresses are never stored raw; only a keyed hash (`ipHash`).
 | Create SOS request | insert `BloodRequest` + `RequestTimelineEntry` + dedupe check + `AuditLog` |
 | Notify donors | update `DonorMatch.status` + insert `Notification` rows + timeline, in batches |
 | Donor response | lock match row (`SELECT ... FOR UPDATE` via Prisma `$transaction`), update match, insert `DonorResponse` + timeline + notification to requester |
-| Reserve unit | lock `InventoryUnit`, check status `AVAILABLE`, insert `Reservation`, set unit `RESERVED` |
-| Dispatch transfer | set unit `IN_TRANSIT`, transfer `DISPATCHED`, append audit |
-| Receive transfer | set unit `TRANSFERRED` or `AVAILABLE` at receiving bank, transfer `RECEIVED`, append audit |
+| Reserve unit (Phase 5) | conditional update `InventoryUnit` (`status = AVAILABLE`, screening cleared, unexpired) → `RESERVED`, insert `Reservation` (`ACTIVE`), append audit, all in one transaction |
+| Release / fulfil reservation | conditional update `Reservation` (`ACTIVE → RELEASED/FULFILLED`) + unit (`RESERVED → AVAILABLE/ISSUED`), append audit |
+| Expiry sweep | conditional updates of overdue units → `EXPIRED` and active reservations → `EXPIRED`, append `INVENTORY_EXPIRED` audit rows |
+| Approve / dispatch / receive transfer | conditional transfer transition + conditional unit transition (`AVAILABLE → RESERVED`, `RESERVED → IN_TRANSIT`, `IN_TRANSIT → TRANSFERRED`), set `receivedAt` on items at receipt, append audit |
 
 All multi-row writes use `prisma.$transaction` with the default serializable-safe
 row locking pattern. Retries are idempotent through unique keys.
@@ -101,6 +102,11 @@ row locking pattern. Retries are idempotent through unique keys.
 
 - Location: `server/prisma/migrations/`. First migration: `20261221154920_init`.
   It creates all 32 tables, 29 enums, indexes, foreign keys and constraints.
+- Phase 5 migration: `20261222142924_add_inventory_quarantined_status`. It is additive and
+  contains one statement: `ALTER TYPE "InventoryStatus" ADD VALUE 'QUARANTINED';`.
+  No table, column or index changes. Applied before using the new inventory states.
+  After pulling or applying it, run `npm run prisma:generate` so the generated client
+  includes the new enum value.
 - Apply on a new database: `npm run prisma:migrate:deploy` in `server/`.
 - Create a new migration after a schema change: `npm run prisma:migrate`.
 - Check status: `npm run prisma:migrate:status`.
@@ -140,6 +146,13 @@ row locking pattern. Retries are idempotent through unique keys.
   (`v1:iv:tag:cipher`).
 - Demo seed adds `LOCATION_SHARING` consent records for the two synthetic demo donors so the
   matching filters can find them. All demo rows keep fixed UUIDs and upserts.
+- Phase 5 also needs no seed changes. It uses the existing `Hospital`, `BloodBank`,
+  `HospitalStaff`, `BloodBankStaff`, `VerificationRecord`, `BloodComponent`,
+  `InventoryUnit`, `Reservation`, `Transfer`, `TransferItem`, `AuditLog` and
+  `Request` tables with the existing 20 permissions, 7 roles and 52 links. Demo seed
+  counts stay unchanged (4 users, 1 request `DEMO-REQ-0001`, 1 hospital, 1 blood bank,
+  2 donors, 4 consent records). `InventoryStatus` gains `QUARANTINED`; effective
+  `EXPIRED` is computed from `expiryDate` and written by the lazy expiry sweep.
 - `APP_MODE=production` seeds reference data only and skips demo data.
 - Do not put real patient or donor data in seed files or tests.
 
@@ -149,9 +162,12 @@ row locking pattern. Retries are idempotent through unique keys.
   to override. The helper refuses to run on a missing or `public` schema.
 - Each test run resets only the test schema, then applies migrations.
 - `npm test` runs unit tests (`tests/health.test.ts`, `tests/auth.unit.test.ts`,
-  `tests/requests.unit.test.ts`) and integration tests (`tests/integration/database.test.ts`,
-  `tests/integration/auth.test.ts`, `tests/integration/sos.test.ts`). Test files run one
-  at a time because they share one test schema.
+  `tests/requests.unit.test.ts`, `tests/inventory.unit.test.ts`) and integration tests
+  (`tests/integration/database.test.ts`, `tests/integration/auth.test.ts`,
+  `tests/integration/sos.test.ts`, `tests/integration/facilities.test.ts`,
+  `tests/integration/inventory.test.ts`, `tests/integration/transfers.test.ts`).
+  Shared test factories live in `tests/helpers/factories.ts`. Test files run one at a
+  time because they share one test schema.
 - CI runs a PostgreSQL 17 service container with the same setup.
 
 ## 8. Reference data (seeded in Phase 2, not production records)
