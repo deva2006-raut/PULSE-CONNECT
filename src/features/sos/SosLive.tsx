@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { API_BASE_URL, ApiError, apiFetch, apiLogin, apiLogout, setAccessToken, tryRefresh } from '../../api/client.ts'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { API_BASE_URL, ApiError, apiFetch } from '../../api/client.ts'
 import type { DonorMatchItem, HospitalPublic, SosRequest, UserPublic } from '../../api/client.ts'
 import './SosLive.css'
 
@@ -37,14 +37,17 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong.'
 }
 
-export default function SosLive() {
-  const [user, setUser] = useState<UserPublic | null>(null)
-  const [checkingSession, setCheckingSession] = useState(true)
-  const [identifier, setIdentifier] = useState('')
-  const [password, setPassword] = useState('')
+export default function SosLive({ user, focusRequestId, focusCreate, onFocusHandled }: {
+  user: UserPublic
+  focusRequestId?: string | null
+  focusCreate?: boolean
+  onFocusHandled?: () => void
+}) {
   const [busy, setBusy] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const createRef = useRef<HTMLFormElement>(null)
 
   const [requests, setRequests] = useState<SosRequest[]>([])
   const [donorMatches, setDonorMatches] = useState<DonorMatchItem[]>([])
@@ -71,12 +74,12 @@ export default function SosLive() {
     contactPhone: '',
   })
 
-  const permissions = user?.permissions ?? []
+  const permissions = user.permissions ?? []
   const canCreate = permissions.includes('requests.create')
   const canVerify = permissions.includes('requests.verify')
   const canCoordinate = permissions.includes('requests.coordinate')
   const canListRequests = canCreate || permissions.includes('requests.read.any')
-  const isDonor = Boolean(user?.roles.includes('DONOR'))
+  const isDonor = Boolean(user.roles.includes('DONOR'))
 
   const loadData = useCallback(async (currentUser: UserPublic) => {
     const nextPermissions = currentUser.permissions
@@ -96,56 +99,38 @@ export default function SosLive() {
     setHospitals(directory.items)
   }, [])
 
-  const loadMe = useCallback(async () => {
-    const me = await apiFetch<{ user: UserPublic }>('/auth/me')
-    setUser(me.user)
-    await loadData(me.user)
-  }, [loadData])
-
   useEffect(() => {
     let active = true
     ;(async () => {
+      setLoading(true)
+      setError('')
       try {
-        const refreshed = await tryRefresh()
-        if (refreshed && active) await loadMe()
-      } catch {
-        // Not logged in yet. The login form is shown.
-        setAccessToken(null)
+        await loadData(user)
+      } catch (loadError) {
+        if (active) setError(errorText(loadError))
       } finally {
-        if (active) setCheckingSession(false)
+        if (active) setLoading(false)
       }
     })()
     return () => {
       active = false
     }
-  }, [loadMe])
+  }, [user, loadData])
 
-  async function handleLogin(event: FormEvent) {
-    event.preventDefault()
-    setError('')
-    setNotice('')
-    setBusy(true)
-    try {
-      const result = await apiLogin(identifier.trim(), password)
-      setPassword('')
-      setUser(result.user)
-      await loadData(result.user)
-      setNotice(`Signed in as ${result.user.fullName} (${result.user.roles.join(', ')})`)
-    } catch (loginError) {
-      setError(errorText(loginError))
-    } finally {
-      setBusy(false)
-    }
-  }
+  useEffect(() => {
+    if (!focusRequestId || loading) return
+    void openRequest(focusRequestId).finally(() => onFocusHandled?.())
+    // openRequest is stable for this use case; focusRequestId changes only on navigation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusRequestId, loading])
 
-  async function handleLogout() {
-    await apiLogout()
-    setUser(null)
-    setRequests([])
-    setDonorMatches([])
-    setSelected(null)
-    setNotice('Signed out')
-  }
+  useEffect(() => {
+    if (!focusCreate || loading) return
+    createRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    onFocusHandled?.()
+    // Only the navigation flag triggers this scroll.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusCreate, loading])
 
   async function openRequest(requestId: string) {
     setError('')
@@ -159,6 +144,16 @@ export default function SosLive() {
 
   async function runAction(actionName: 'verify' | 'matching' | 'escalate' | 'confirm' | 'expire' | 'cancel' | 'fulfill', body: Record<string, unknown> = {}) {
     if (!selected) return
+    if (actionName !== 'cancel' && actionName !== 'fulfill') {
+      const prompts: Record<string, string> = {
+        verify: `Verify request ${selected.code}? This allows hospital staff to start matching.`,
+        matching: `Start donor matching for ${selected.code}?`, 
+        escalate: `Escalate ${selected.code} to backup donors?`,
+        confirm: `Mark ${selected.code} as in progress?`,
+        expire: `Expire request ${selected.code}? This closes the request.`,
+      }
+      if (!window.confirm(prompts[actionName])) return
+    }
     setError('')
     setNotice('')
     setBusy(true)
@@ -168,7 +163,7 @@ export default function SosLive() {
         body,
       })
       setSelected(result.request)
-      if (user) await loadData(user)
+      await loadData(user)
       setNotice(`Action "${actionName}" completed. Status: ${result.request.status}`)
     } catch (actionError) {
       setError(errorText(actionError))
@@ -181,12 +176,14 @@ export default function SosLive() {
     if (!selected) return
     const units = Number(window.prompt(`Units fulfilled (1-${selected.unitsRequired})`, String(selected.unitsRequired)))
     if (!Number.isInteger(units)) return
+    if (!window.confirm(`Mark ${selected.code} as fulfilled with ${units} unit(s)? This closes the request.`)) return
     await runAction('fulfill', { unitsFulfilled: units })
   }
 
   async function handleCancel() {
     if (!selected) return
     const reason = window.prompt('Cancel reason (optional)', '') ?? ''
+    if (!window.confirm(`Cancel request ${selected.code}? This action is recorded in the audit log.`)) return
     await runAction('cancel', reason ? { reason } : {})
   }
 
@@ -222,7 +219,7 @@ export default function SosLive() {
         body,
       })
       setSelected(result.request)
-      if (user) await loadData(user)
+      await loadData(user)
       setNotice(
         `${result.idempotent ? 'Existing request returned' : 'SOS created'}: ${result.request.code} (${result.request.status}). Hospital staff must verify it before matching starts.`,
       )
@@ -234,6 +231,7 @@ export default function SosLive() {
   }
 
   async function respondToMatch(matchId: string, response: 'accept' | 'decline') {
+    if (!window.confirm(`${response === 'accept' ? 'Accept' : 'Decline'} this donor match? The hospital coordination team sees your response.`)) return
     setError('')
     setNotice('')
     setBusy(true)
@@ -243,7 +241,7 @@ export default function SosLive() {
         `/matches/${matchId}/${response}`,
         { method: 'POST', body },
       )
-      if (user) await loadData(user)
+      await loadData(user)
       setNotice(`Match ${response === 'accept' ? 'accepted' : 'declined'} for ${result.request.code}. Request status: ${result.request.status}.`)
     } catch (responseError) {
       setError(errorText(responseError))
@@ -259,53 +257,10 @@ export default function SosLive() {
     return requests
   }, [requests, filter])
 
-  if (checkingSession) {
-    return <div className="sos-live"><div className="panel sos-card">Checking API session...</div></div>
-  }
-
-  if (!user) {
+  if (loading) {
     return (
       <div className="sos-live">
-        <div className="page-header">
-          <div>
-            <small>LIVE API · SOS WORKFLOW</small>
-            <h1>Live SOS (connected to the PULSE CONNECT API)</h1>
-            <p>This screen uses real database records from the API. It never shows sample donors or fake responses.</p>
-          </div>
-          <span className="sos-badge live">Live API</span>
-        </div>
-        <div className="sos-grid">
-          <form className="panel sos-card" onSubmit={handleLogin}>
-            <h2>Sign in to the API</h2>
-            <p className="sos-muted">
-              Use your email or phone and password. The refresh token is stored in an HttpOnly cookie. The existing
-              demo login on the landing page is a UI sample only and is not connected to the API.
-            </p>
-            <div className="form">
-              <label>
-                Email or phone
-                <input value={identifier} onChange={event => setIdentifier(event.target.value)} autoComplete="username" required />
-              </label>
-              <label>
-                Password
-                <input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password" required />
-              </label>
-            </div>
-            {error && <p className="sos-error" role="alert">{error}</p>}
-            {notice && <p className="sos-success">{notice}</p>}
-            <button className="primary wide" type="submit" disabled={busy}>{busy ? 'Signing in...' : 'Sign in'}</button>
-          </form>
-          <div className="panel sos-card">
-            <h2>Before you sign in</h2>
-            <ul className="sos-muted">
-              <li>New self-registered accounts stay <strong>PENDING_VERIFICATION</strong> until a Super Admin activates them.</li>
-              <li>Demo seed accounts have no password. Create a Super Admin with <code>npm run auth:create-admin</code> in <code>server/</code>.</li>
-              <li>Donors only see matches offered to their own donor profile. Patient names and contact numbers are never shown to donors.</li>
-              <li>Blood compatibility and donor eligibility are confirmed by qualified hospital and blood-bank staff. This app never guarantees blood availability.</li>
-            </ul>
-            <p className="sos-muted">API base URL: <code>{API_BASE_URL}</code></p>
-          </div>
-        </div>
+        <div className="state-box" role="status"><strong>Loading live requests</strong>Reading your role-scoped requests from the API...</div>
       </div>
     )
   }
@@ -314,13 +269,12 @@ export default function SosLive() {
     <div className="sos-live">
       <div className="page-header">
         <div>
-          <small>LIVE API · SOS WORKFLOW</small>
-          <h1>Live SOS coordination</h1>
-          <p>Signed in as {user.fullName} · roles: {user.roles.join(', ')}. Data below comes from the PostgreSQL database through the API.</p>
+          <small>LIVE API · SOS &amp; BLOOD REQUESTS</small>
+          <h1>SOS &amp; blood requests</h1>
+          <p>Signed in as {user.fullName} · roles: {user.roles.join(', ')}. Data below comes from the PostgreSQL database through the API. Access is limited by your role and facility on the server.</p>
         </div>
-        <div className="header-actions">
+        <div className="live-head-actions">
           <span className="sos-badge live">Live API</span>
-          <button className="outline" type="button" onClick={handleLogout}>Sign out</button>
         </div>
       </div>
 
@@ -365,7 +319,7 @@ export default function SosLive() {
 
       <div className={canCreate ? 'sos-grid' : ''}>
         {canCreate && (
-          <form className="panel sos-card" onSubmit={handleCreate}>
+          <form className="panel sos-card" onSubmit={handleCreate} ref={createRef}>
             <h2>Create SOS request</h2>
             <p className="sos-muted">The request is saved as PENDING. Hospital staff verify it, then start matching. Contact phone is encrypted and never returned.</p>
             <div className="sos-form-grid">
@@ -440,6 +394,12 @@ export default function SosLive() {
         )}
 
         <div className="sos-stack">
+          {!canListRequests && !isDonor && (
+            <div className="state-box">
+              <strong>No request list for this role</strong>
+              Your account has no permission to list blood requests. Hospital staff can review incoming requests in the Hospitals &amp; blood banks console.
+            </div>
+          )}
           {canListRequests && (
             <div className="panel sos-card">
               <div className="sos-card-head">

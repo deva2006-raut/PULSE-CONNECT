@@ -29,7 +29,8 @@ Database setup, migrations and seed: [`docs/DATABASE.md`](docs/DATABASE.md).
 API reference and live docs: [`docs/API.md`](docs/API.md).
 Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md). Costs: [`docs/COSTS.md`](docs/COSTS.md).
 Design system: [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md). Phase 6 screenshots: [`docs/screenshots/phase6/`](docs/screenshots/phase6/).
-Advanced expansion (Milestone A): [`docs/MASTER_PRODUCT_VISION.md`](docs/MASTER_PRODUCT_VISION.md), [`docs/ADVANCED_FEATURES_ARCHITECTURE.md`](docs/ADVANCED_FEATURES_ARCHITECTURE.md), [`docs/AI_SYSTEM_ARCHITECTURE.md`](docs/AI_SYSTEM_ARCHITECTURE.md), [`docs/IMPLEMENTATION_ROADMAP.md`](docs/IMPLEMENTATION_ROADMAP.md), [`docs/FEATURE_STATUS_MATRIX.md`](docs/FEATURE_STATUS_MATRIX.md).
+Advanced expansion (Milestone A): [`docs/MASTER_PRODUCT_VISION.md`](docs/MASTER_PRODUCT_VISION.md), [`docs/ADVANCED_FEATURES_ARCHITECTURE.md`](docs/ADVANCED_FEATURES_ARCHITECTURE.md), [`docs/AI_SYSTEM_ARCHITECTURE.md`](docs/AI_SYSTEM_ARCHITECTURE.md), [`docs/IMPLEMENTATION_ROADMAP.md`](docs/IMPLEMENTATION_ROADMAP.md), [`docs/FEATURE_STATUS_MATRIX.md`](docs/FEATURE_STATUS_MATRIX.md).  
+Milestone B web integration: [`docs/WEB_INTEGRATION_MATRIX.md`](docs/WEB_INTEGRATION_MATRIX.md).
 
 ## Tech stack
 

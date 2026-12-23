@@ -1,0 +1,42 @@
+import type { UserPublic } from '../api/client.ts'
+
+export type AppView =
+  | 'overview'
+  | 'requests'
+  | 'donor'
+  | 'facilities'
+  | 'directory'
+  | 'admin'
+  | 'assistant'
+  | 'account'
+
+export interface NavigateOptions {
+  requestId?: string
+  create?: boolean
+}
+
+export type Navigate = (view: AppView, options?: NavigateOptions) => void
+
+export function hasPermission(user: UserPublic, permission: string): boolean {
+  return user.permissions.includes(permission)
+}
+
+export function canViewAdmin(user: UserPublic): boolean {
+  return hasPermission(user, 'users.manage') || hasPermission(user, 'verifications.review')
+}
+
+export function canViewDonor(user: UserPublic): boolean {
+  return user.roles.includes('DONOR') && hasPermission(user, 'donors.manage.self')
+}
+
+export function canViewFacilities(user: UserPublic): boolean {
+  return (
+    hasPermission(user, 'hospitals.manage.own') ||
+    hasPermission(user, 'bloodbanks.manage.own') ||
+    hasPermission(user, 'transfers.manage') ||
+    hasPermission(user, 'inventory.read') ||
+    hasPermission(user, 'hospital_staff.manage') ||
+    hasPermission(user, 'bloodbank_staff.manage') ||
+    hasPermission(user, 'verifications.review')
+  )
+}

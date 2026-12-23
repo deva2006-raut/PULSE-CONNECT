@@ -21,7 +21,7 @@ Related: [`MASTER_PRODUCT_VISION.md`](MASTER_PRODUCT_VISION.md), [`ADVANCED_FEAT
 | Milestone | Name | Status at start of expansion | Depends on | Planned output |
 | --- | --- | --- | --- | --- |
 | A | Audit, architecture and design system | **In progress — these documents** | Phases 1–6 | Audit + 5 docs + design-system gap review |
-| B | Complete web API integration and UI verification | Planned (next) | A | Modular live web app, remove `@ts-nocheck`, Playwright smoke tests |
+| B | Complete web API integration and UI verification | **Implemented** (Playwright deferred to J) | A | Modular live web app, remove `@ts-nocheck`, browser-verified flows |
 | C | Android foundation and core user journeys | **Mostly built in Phase 6**; remaining items below | A | Full mobile parity, Android test evidence, deep links, AI entry |
 | D | PULSE AI conversation engine and secure tools | Planned | B/C (at least one client), A | FastAPI service + assistant module + read-only tools + history |
 | E | Voice and multilingual interaction | Planned | D | STT/TTS adapters, voice UX, multilingual tests |
@@ -67,24 +67,26 @@ Exit criteria: all five documents exist and match the code; audit findings are l
 
 **Goal:** make the web app a real role-based client of the existing API, not a demo layer beside it.
 
+Status: **Implemented on `development`** (see `docs/WEB_INTEGRATION_MATRIX.md`). All live screens use the shared session and real API data. Playwright automation and the CI browser job are deferred to Milestone J; this milestone was verified with manual browser flows against the local API.
+
 Prerequisites: A.
 
 Work items:
 
-1. Inspect `src/App.tsx` (single file, `// @ts-nocheck`) and split it into feature modules under `src/features/` with TypeScript enabled. Remove `@ts-nocheck`.
-2. Replace in-memory demo screens with live API-backed screens, or keep a clearly isolated demo route only where no live feature exists yet:
-   - Unified login/register with real `/auth` endpoints and route guards (today SosLive and OrgLive each have their own sign-in form).
-   - Overview/home dashboard from role-scoped endpoints.
-   - Blood requests list and detail from `/requests` (reuse `SosLive` pieces).
-   - Receiver request form through `POST /requests` with validation and idempotency.
-   - Donor network/profile from donor and match APIs; tracked donors derived from real matches only.
-   - Hospitals and centres from `/hospitals` and `/network/availability` where permitted.
-   - Admin users/facility verification views from `/admin` endpoints.
-   - Pulse Assist and other unbuilt advanced views: remove false "AI service ready" claims; show "Planned" or route to real PULSE AI when Milestone D lands.
-3. Remove fake counters, hardcoded names and fake notifications. Label any remaining synthetic sample explicitly.
-4. Complete state handling: loading, empty, error, success, offline, permission denied, verification pending, synthetic and live labels.
-5. Add web tests: unit tests for client/auth helpers and Playwright smoke tests for login, SOS creation, request detail and role guards. Add to CI.
-6. Verify existing web styling and dark mode after migration; extend shared design-system classes where needed.
+1. [x] Inspect `src/App.tsx` (single file, `// @ts-nocheck`) and split it into feature modules under `src/features/` with TypeScript enabled. Remove `@ts-nocheck`.
+2. [x] Replace in-memory demo screens with live API-backed screens:
+   - [x] Unified login/register with real `/auth` endpoints and route guards.
+   - [x] Overview/home dashboard from role-scoped endpoints.
+   - [x] Blood requests list and detail from `/requests` (reuse `SosLive` pieces).
+   - [x] Receiver request form through `POST /requests` with validation and idempotency.
+   - [x] Donor profile from donor and match APIs; fake donor network/tracked donors removed.
+   - [x] Verified hospitals from `/hospitals`; facility network/transfers remain in `OrgLive` for authorized staff.
+   - [x] Admin users/facility verification views from `/admin` endpoints.
+   - [x] Pulse Assist: false "AI service ready" claims removed; honest planned placeholder shown until Milestone D.
+3. [x] Remove fake counters, hardcoded names and fake notifications. Label remaining synthetic records explicitly.
+4. [x] Complete state handling: loading, empty, error, success, permission denied, verification pending, synthetic and live labels.
+5. [ ] Add web tests: unit tests for client/auth helpers and Playwright smoke tests for login, SOS creation, request detail and role guards. Add to CI. (Deferred to Milestone J; manual browser verification recorded for B.)
+6. [x] Verify existing web styling and dark mode after migration; extend shared design-system classes where needed.
 
 Likely APIs: mostly existing; small read-model additions only if a screen cannot be built from current endpoints (for example an admin summary endpoint).  
 Database: none expected.  

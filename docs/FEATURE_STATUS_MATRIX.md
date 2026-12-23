@@ -1,8 +1,8 @@
 # PULSE CONNECT — Feature Status Matrix
 
 Audit date: 2026-12-23  
-Baseline: `development` at `5daf15b` (Phase 6)  
-Scope: status verified from the repository code, tests, OpenAPI file, mobile source and documentation. No status is taken from a previous report without a code check.
+Baseline: `development` at `5daf15b` (Phase 6); web rows updated after Milestone B  
+Scope: status verified from the repository code, tests, OpenAPI file, mobile source and documentation. No status is taken from a previous report without a code check. Milestone B details: [`WEB_INTEGRATION_MATRIX.md`](WEB_INTEGRATION_MATRIX.md).
 
 ## Status definitions
 
@@ -70,12 +70,14 @@ Scope: status verified from the repository code, tests, OpenAPI file, mobile sou
 | Deep links | PARTIALLY IMPLEMENTED | `scheme: pulseconnect` in `mobile/app.json`; Expo Router paths exist | No tested link handling for requests/matches/transfers |
 | Shared design tokens and themes (web + mobile) | IMPLEMENTED | `design/tokens.json`, `scripts/build-design-tokens.mjs`, `src/design/*`, `mobile/src/theme/*`, `docs/DESIGN_SYSTEM.md` | Extend for new UI components |
 | Mobile UI primitives and states | IMPLEMENTED | `mobile/src/components/ui/*` (10 components incl. loading/error/empty states, sheets, hold-to-confirm) | Add chat/voice/chart/upload components in later milestones |
-| Web live SOS screen | IMPLEMENTED | `src/features/sos/SosLive.tsx`, `src/api/client.ts`, live preview verified in Phase 6 | Shares login separately; unify in B |
-| Web hospital/blood-bank console | IMPLEMENTED | `src/features/org/OrgLive.tsx` (hospitals, blood banks & inventory, network & transfers) | No admin/TrustGuard/report views |
-| Legacy web screens (overview, requests, receiver request, donor network, tracked donors, donor profile, centres, admin console) | SIMULATED | `src/App.tsx` uses `seedRequests`, `seedCentres`, local state; badge `Demo UI · sample data` | Replace with live API modules in B; remove `@ts-nocheck` |
-| Web Pulse Assist chat | SIMULATED | `src/App.tsx` + `src/languages.ts` canned replies; shows "AI service ready" | Misleading badge; replace with real PULSE AI in D or label planned in B |
-| Web integration tests / Playwright | PLANNED | No Playwright dependency or tests | Milestone B/J |
-| Web accessibility audit | PLANNED | No automated or recorded audit | Milestones B/C/J |
+| Web auth, session and role-gated shell | IMPLEMENTED | `src/auth/AuthContext.tsx`, `src/features/auth/AuthScreen.tsx`, `src/layout/AppShell.tsx`, `src/layout/navigation.ts`; browser-verified login/logout/refresh/register/pending error | OTP and password reset missing; automated tests deferred |
+| Web live SOS screen (list, detail, create, matches, actions) | IMPLEMENTED | `src/features/sos/SosLive.tsx`, `src/api/client.ts`; browser-verified patient create and detail | Timeout worker, realtime events and notifications (Milestone F) |
+| Web hospital/blood-bank console | IMPLEMENTED | `src/features/org/OrgLive.tsx` now uses the shared session; browser-verified hospital dashboard, bank inventory and network/transfers | No background expiry job; TrustGuard/report views planned in G/H |
+| Web live screens (overview, donor profile, verified hospitals, admin console, account) | IMPLEMENTED | `src/features/{overview,donor,directory,admin,account}/*`; browser-verified role-scoped data, donor availability, admin queue/users and sessions | Missing donor profile PATCH, public blood-bank directory, audit log read, TrustGuard queue and cursor UI; see `WEB_INTEGRATION_MATRIX.md` |
+| Legacy web demo screens (`seedRequests`, `seedCentres`, fake donors/notifications/admin data) | REMOVED | `src/App.tsx` rewritten without `@ts-nocheck`; old in-memory screens deleted | None |
+| Web Pulse Assist chat | PLANNED | `src/features/assistant/AssistantPlanned.tsx` shows an honest "not connected" placeholder; no canned replies or "AI service ready" badge | Real PULSE AI text assistant in Milestone D |
+| Web integration tests / Playwright | PLANNED | Manual browser verification recorded in Milestone B report; no Playwright dependency or CI web test job yet | Automated Playwright suite and CI job in Milestone J |
+| Web accessibility audit | PARTIALLY IMPLEMENTED | Labels, aria-current/aria-label, focus-visible styles, confirmation dialogs, responsive mobile menu verified at 390 px; no formal audit | Full accessibility audit and automated checks in Milestones C/J |
 
 ## 4. Advanced intelligence capabilities
 

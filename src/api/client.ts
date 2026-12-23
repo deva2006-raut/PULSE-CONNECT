@@ -19,6 +19,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Dispatched on window when a session expires or a token is revoked. */
+export const SESSION_EXPIRED_EVENT = 'pulse:session-expired'
+
 let accessToken: string | null = null
 
 export function setAccessToken(token: string | null): void {
@@ -175,9 +178,16 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
   }
 
   let response = await send()
-  if (response.status === 401 && options.auth !== false && options.retryOnUnauthorized !== false) {
-    const refreshed = await tryRefresh()
-    if (refreshed) response = await send()
+  if (response.status === 401 && options.auth !== false) {
+    if (options.retryOnUnauthorized !== false) {
+      const refreshed = await tryRefresh()
+      if (refreshed) response = await send()
+    }
+    if (response.status === 401) {
+      // The session is gone or revoked. Clear the in-memory token and let the UI reset safely.
+      accessToken = null
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
+    }
   }
   return parseResponse<T>(response)
 }
@@ -214,6 +224,20 @@ export async function apiLogin(identifier: string, password: string) {
   })
   accessToken = result.accessToken
   return result
+}
+
+export async function apiRegister(input: {
+  fullName: string
+  email?: string
+  phone?: string
+  password: string
+  role: 'DONOR' | 'PATIENT'
+}): Promise<{ user: UserPublic; message: string }> {
+  return apiFetch<{ user: UserPublic; message: string }>('/auth/register', {
+    method: 'POST',
+    body: input,
+    auth: false,
+  })
 }
 
 export async function apiLogout(): Promise<void> {

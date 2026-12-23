@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { API_BASE_URL, ApiError, apiFetch, apiLogin, apiLogout, setAccessToken, tryRefresh } from '../../api/client.ts'
+import { ShieldCheck } from 'lucide-react'
+import { API_BASE_URL, ApiError, apiFetch } from '../../api/client.ts'
 import type { SosRequest, UserPublic } from '../../api/client.ts'
 import '../sos/SosLive.css'
 import './OrgLive.css'
@@ -189,12 +190,9 @@ const emptyBankForm = {
   state: 'Maharashtra', district: 'Nagpur', city: 'Nagpur', area: '', address: '',
 }
 
-export default function OrgLive() {
-  const [user, setUser] = useState<UserPublic | null>(null)
-  const [checkingSession, setCheckingSession] = useState(true)
-  const [identifier, setIdentifier] = useState('')
-  const [password, setPassword] = useState('')
+export default function OrgLive({ user }: { user: UserPublic }) {
   const [busy, setBusy] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [tab, setTab] = useState<OrgTab>('hospital')
@@ -236,7 +234,7 @@ export default function OrgLive() {
   const [network, setNetwork] = useState<NetworkFacility[]>([])
   const [transferForm, setTransferForm] = useState({ fromBloodBankId: '', targetKind: 'HOSPITAL' as 'HOSPITAL' | 'BLOOD_BANK', toId: '', unitIds: '', note: '' })
 
-  const perms = user?.permissions ?? []
+  const perms = user.permissions ?? []
   const canReview = perms.includes('verifications.review')
   const canHospital = perms.includes('hospitals.manage.own')
   const canHospitalStaff = perms.includes('hospital_staff.manage')
@@ -334,58 +332,28 @@ export default function OrgLive() {
     if (currentPerms.includes('verifications.review')) tasks.push(loadAdminQueues())
     if (currentPerms.includes('transfers.manage')) tasks.push(loadTransfersAndNetwork())
     await Promise.all(tasks)
-    setNotice(`Signed in as ${currentUser.fullName} (${currentUser.roles.join(', ')})`)
     if (activeTab === 'blood-bank' && !currentPerms.includes('bloodbanks.manage.own')) {
-      setNotice('Signed in. This account does not manage a blood bank. Register one to start.')
+      setNotice('This account does not manage a blood bank. Register one to start.')
     }
   }
 
   useEffect(() => {
     let active = true
     ;(async () => {
+      setLoading(true)
+      setError('')
       try {
-        const refreshed = await tryRefresh()
-        if (refreshed && active) {
-          const me = await apiFetch<{ user: UserPublic }>('/auth/me')
-          if (active) {
-            setUser(me.user)
-            await loadSessionData(me.user)
-          }
-        }
-      } catch {
-        setAccessToken(null)
+        await loadSessionData(user)
+      } catch (loadError) {
+        if (active) setError(errorText(loadError))
       } finally {
-        if (active) setCheckingSession(false)
+        if (active) setLoading(false)
       }
     })()
     return () => { active = false }
-  }, [])
-
-  async function handleLogin(event: FormEvent) {
-    event.preventDefault()
-    setError('')
-    setNotice('')
-    setBusy(true)
-    try {
-      const result = await apiLogin(identifier.trim(), password)
-      setPassword('')
-      setUser(result.user)
-      await loadSessionData(result.user)
-    } catch (loginError) {
-      setError(errorText(loginError))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function handleLogout() {
-    await apiLogout()
-    setUser(null)
-    setHospitals([]); setHospitalDashboard(null); setHospitalRequests([]); setHospitalStaff([])
-    setBanks([]); setBankDashboard(null); setUnits([]); setReservations([]); setBankStaff([])
-    setPendingHospitals([]); setPendingBanks([]); setTransfers([]); setSelectedTransfer(null); setNetwork([])
-    setNotice('Signed out')
-  }
+    // Load once per signed-in user; tab changes do not refetch hidden tabs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user.id])
 
   async function run(task: () => Promise<void>, successMessage?: string) {
     setError('')
@@ -527,6 +495,7 @@ export default function OrgLive() {
       return
     }
     if (action === 'reserve') {
+      if (!window.confirm(`Reserve unit ${unit.unitCode}?`)) return
       void run(async () => {
         await apiFetch(`/blood-banks/${bankId}/inventory/units/${unit.id}/reserve`, { method: 'POST', body: {} })
         await loadBank(bankId)
@@ -544,8 +513,9 @@ export default function OrgLive() {
       }, `Unit ${unit.unitCode} adjusted`)
       return
     }
-    const reason = window.prompt(action === 'quarantine' ? 'Quarantine reason' : 'Discard reason', action === 'quarantine' ? 'Synthetic quarantine hold' : 'Synthetic discard')
+    const reason = window.prompt(action === 'quarantine' ? 'Quarantine reason' : 'Discard reason', '')
     if (!reason) return
+    if (!window.confirm(`${action === 'quarantine' ? 'Quarantine' : 'Discard'} unit ${unit.unitCode}?`)) return
     void run(async () => {
       await apiFetch(`/blood-banks/${bankId}/inventory/units/${unit.id}/${action}`, { method: 'POST', body: { reason: reason.trim() } })
       await loadBank(bankId)
@@ -554,6 +524,7 @@ export default function OrgLive() {
 
   const releaseReservation = (reservationId: string) => {
     if (!bankId) return
+    if (!window.confirm('Release this reservation? The unit returns to the available pool if it is still valid.')) return
     void run(async () => {
       await apiFetch(`/blood-banks/${bankId}/inventory/reservations/${reservationId}/release`, { method: 'POST', body: {} })
       await loadBank(bankId)
@@ -562,6 +533,7 @@ export default function OrgLive() {
 
   const expireStock = () => {
     if (!bankId) return
+    if (!window.confirm('Run the expiry sweep now? Expired units and reservations are closed.')) return
     void run(async () => {
       const result = await apiFetch<{ expiredUnits: number; expiredReservations: number }>(`/blood-banks/${bankId}/inventory/expire`, { method: 'POST', body: {} })
       await loadBank(bankId)
@@ -573,13 +545,14 @@ export default function OrgLive() {
   const reviewFacility = (kind: 'hospital' | 'blood-bank', id: string, decision: 'VERIFIED' | 'REJECTED') => {
     let notes: string | null = null
     if (decision === 'REJECTED') {
-      notes = window.prompt('Rejection reason (required)', 'Synthetic document mismatch')
+      notes = window.prompt('Rejection reason (required)', '')
       if (notes === null) return
       if (notes.trim().length < 2) {
         setError('A short reason is required to reject a facility.')
         return
       }
     }
+    if (!window.confirm(`Mark this ${kind === 'hospital' ? 'hospital' : 'blood bank'} as ${decision}? The decision is written to the audit log.`)) return
     void run(async () => {
       await apiFetch(`/admin/${kind === 'hospital' ? 'hospitals' : 'blood-banks'}/${id}/verification`, {
         method: 'POST',
@@ -645,6 +618,7 @@ export default function OrgLive() {
       if (reason === null) return
       if (reason.trim()) body = { reason: reason.trim() }
     }
+    if (!window.confirm(`${action.charAt(0).toUpperCase() + action.slice(1)} transfer ${transfer.code}? The decision is recorded in the audit trail.`)) return
     void run(async () => {
       const result = await apiFetch<{ transfer: Transfer }>(`/transfers/${transfer.id}/${action}`, { method: 'POST', body })
       setSelectedTransfer(result.transfer)
@@ -656,43 +630,10 @@ export default function OrgLive() {
     })
   }
 
-  if (checkingSession) return <div className="sos-live"><div className="panel sos-card">Checking API session...</div></div>
-
-  if (!user) {
+  if (loading) {
     return (
       <div className="sos-live">
-        <div className="page-header">
-          <div>
-            <small>LIVE API · PHASE 5</small>
-            <h1>Hospital &amp; blood bank console</h1>
-            <p>Real hospital, blood bank, inventory and transfer records from the API. No sample inventory is shown.</p>
-          </div>
-          <span className="sos-badge live">Live API</span>
-        </div>
-        <div className="sos-grid">
-          <form className="panel sos-card" onSubmit={handleLogin}>
-            <h2>Sign in to the API</h2>
-            <p className="sos-muted">Use the account you created or the Super Admin from <code>npm run auth:create-admin</code>. Demo seed accounts have no password.</p>
-            <div className="form">
-              <label>Email or phone<input value={identifier} onChange={event => setIdentifier(event.target.value)} autoComplete="username" required /></label>
-              <label>Password<input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password" required /></label>
-            </div>
-            {error && <p className="sos-error" role="alert">{error}</p>}
-            {notice && <p className="sos-success">{notice}</p>}
-            <button className="primary wide" type="submit" disabled={busy}>{busy ? 'Signing in...' : 'Sign in'}</button>
-          </form>
-          <div className="panel sos-card">
-            <h2>How this console works</h2>
-            <ul className="sos-muted">
-              <li>Any signed-in account can submit a hospital or blood bank registration. It stays <strong>PENDING</strong> until a platform admin verifies it.</li>
-              <li>Hospital staff manage their own hospital profile, staff, dashboard and incoming SOS requests.</li>
-              <li>Blood bank staff manage their own inventory, screening, quarantine, reservations and alerts.</li>
-              <li>Verified organisations can request and approve blood component transfers after staff review.</li>
-              <li>Stock states (available, reserved, quarantined, expired) are records only. Qualified staff decide compatibility and transfusion.</li>
-            </ul>
-            <p className="sos-muted">API base URL: <code>{API_BASE_URL}</code></p>
-          </div>
-        </div>
+        <div className="state-box" role="status"><strong>Loading facility console</strong>Reading your hospital, blood bank and transfer records from the API...</div>
       </div>
     )
   }
@@ -701,14 +642,18 @@ export default function OrgLive() {
     <div className="sos-live">
       <div className="page-header">
         <div>
-          <small>LIVE API · HOSPITAL &amp; BLOOD BANK INTELLIGENCE</small>
-          <h1>Hospital &amp; blood bank console</h1>
-          <p>Signed in as {user.fullName} · roles: {user.roles.join(', ')}. Every record below comes from the PostgreSQL database through the API.</p>
+          <small>LIVE API · HOSPITAL &amp; BLOOD BANK CONSOLE</small>
+          <h1>Hospitals &amp; blood banks</h1>
+          <p>Signed in as {user.fullName} · roles: {user.roles.join(', ')}. Every record below comes from the PostgreSQL database through the API. Access is limited by your facility and permissions on the server.</p>
         </div>
-        <div className="header-actions">
+        <div className="live-head-actions">
           <span className="sos-badge live">Live API</span>
-          <button className="outline" type="button" onClick={handleLogout}>Sign out</button>
         </div>
+      </div>
+
+      <div className="banner-live">
+        <ShieldCheck size={16} />
+        <span>Any signed-in account can register a hospital or blood bank. Registrations stay PENDING until a platform admin verifies them. Stock records never confirm compatibility or transfusion suitability.</span>
       </div>
 
       {error && <p className="sos-error" role="alert">{error}</p>}
@@ -836,7 +781,7 @@ export default function OrgLive() {
           {canHospital && hospitalId && (
             <div className="panel sos-card">
               <h2>Incoming SOS requests</h2>
-              <p className="sos-muted">Visible only to active staff of this hospital. Use <strong>Live SOS (API)</strong> to verify and coordinate requests.</p>
+              <p className="sos-muted">Visible only to active staff of this hospital. Use <strong>SOS &amp; blood requests</strong> to verify and coordinate requests.</p>
               <div className="org-filters">
                 <label>Status
                   <select
