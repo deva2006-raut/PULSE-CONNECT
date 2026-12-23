@@ -2,6 +2,11 @@
 
 Tagline: **One Network. Every Lifesaving Connection.**
 
+> This document is the Phase 1 baseline. The advanced expansion architecture is described in
+> [`ADVANCED_FEATURES_ARCHITECTURE.md`](ADVANCED_FEATURES_ARCHITECTURE.md) and
+> [`AI_SYSTEM_ARCHITECTURE.md`](AI_SYSTEM_ARCHITECTURE.md) (Milestone A). Status of each
+> capability is tracked in [`FEATURE_STATUS_MATRIX.md`](FEATURE_STATUS_MATRIX.md).
+
 ## 1. Goals and non-goals
 
 Goals:

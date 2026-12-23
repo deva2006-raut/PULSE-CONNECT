@@ -1,0 +1,128 @@
+# PULSE CONNECT — Feature Status Matrix
+
+Audit date: 2026-12-23  
+Baseline: `development` at `5daf15b` (Phase 6)  
+Scope: status verified from the repository code, tests, OpenAPI file, mobile source and documentation. No status is taken from a previous report without a code check.
+
+## Status definitions
+
+| Status | Meaning |
+| --- | --- |
+| **IMPLEMENTED** | Real code and automated tests exist; the feature works through the API/mobile/web with the stated limits. |
+| **PARTIALLY IMPLEMENTED** | Real code exists for some paths, but important parts are missing or only work on one client. |
+| **PLANNED** | No runtime implementation exists. Schema-only models may exist. |
+| **BLOCKED** | Work needs an external dependency, approval, credentials or hardware that is not available. |
+| **SIMULATED** | A UI or sample exists with fake, in-memory or canned data; it is not a real backend feature. |
+
+## 1. Platform, identity and security
+
+| Capability | Status | Evidence | Gap / next step |
+| --- | --- | --- | --- |
+| API foundation (Express 5, TypeScript, Zod, Helmet, CORS, request IDs, error handler, health/ready) | IMPLEMENTED | `server/src/app.ts`, `server/src/routes/health.ts`, `server/tests/health.test.ts` | None for current scope |
+| PostgreSQL schema and migrations | IMPLEMENTED | `server/prisma/schema.prisma` (32 models, 29 enums), 2 migrations | New tables only with later milestones |
+| Registration, login, refresh rotation, logout, sessions | IMPLEMENTED | `server/src/modules/auth/*`, `server/tests/integration/auth.test.ts` (29 tests) | OTP and password reset missing |
+| RBAC with DB-loaded roles and permissions | IMPLEMENTED | `server/src/middleware/auth.ts`, `server/src/db/seed.ts` (7 roles, 20 permissions, 52 links) | Distinct doctor/emergency-team roles not defined |
+| Account administration (status, roles, staff linking) | IMPLEMENTED | `server/src/modules/admin/router.ts` | TrustGuard and audit admin APIs planned |
+| Facility isolation and ownership checks | IMPLEMENTED | `server/src/modules/{hospitals,bloodbanks,inventory,transfers,network}` + tests | Must be repeated for every new module |
+| Encryption at rest (contact phone, addresses, donor address, verification refs) | IMPLEMENTED | `server/src/lib/encryption.ts`, `server/src/lib/errors.ts` | Document storage and new sensitive fields need the same care |
+| Audit log | IMPLEMENTED | `server/src/services/auditLog.ts`, audit tests | Audit read API not implemented; `audit.read` permission exists |
+| Rate limiting and lockout | IMPLEMENTED | `server/src/middleware/rateLimit.ts`, auth/request tests | AI, voice, upload and export rate limits planned |
+| Input validation and safe errors | IMPLEMENTED | Zod schemas in every module, `errorHandler` | Continue for new endpoints |
+| Email/phone OTP verification | PLANNED | `OtpCode` model and enum exist; no routes/service | Needed for real onboarding |
+| Password reset | PLANNED | No code | Needs OTP/email transport |
+| Secret handling and `.env` separation | IMPLEMENTED | `.gitignore`, env validation, `.env.example` files | Use host secret store in deployment |
+| Automated security audit (SAST, dependency, secret scan) | PLANNED | Not present | Milestone J |
+| DPDP/healthcare legal review | BLOCKED | Not performed | Needs qualified review before real deployment |
+
+## 2. Core coordination modules
+
+| Capability | Status | Evidence | Gap / next step |
+| --- | --- | --- | --- |
+| SOS request creation, tracking, cancel, expire | IMPLEMENTED | `server/src/modules/requests/*`, `server/tests/integration/sos.test.ts` (18 tests) | Timeout worker and realtime planned in F |
+| SOS duplicate detection | IMPLEMENTED | Duplicate window + TrustGuard `DUPLICATE_REQUEST` flag, tests | No review queue or scoring yet |
+| Donor matching engine (compatibility, consent, waves, backups) | IMPLEMENTED | `compatibility.ts` v2026.1, `service.ts` (wave 1/2 size 3, 30-minute TTL), tests | Clinical sign-off missing; timeout activation is lazy |
+| Donor accept/decline and automatic backup activation | IMPLEMENTED | `server/src/modules/matches/*`, SOS tests | Realtime events and response analytics missing |
+| Donor self-service (profile, availability, consents, history, card) | IMPLEMENTED | `server/src/modules/donors/*`, `donors.test.ts` (3 tests) | `POST /donors/blackout` not implemented |
+| Hospital directory and registration | IMPLEMENTED | `server/src/modules/hospitals/*`, `facilities.test.ts` | None for current scope |
+| Hospital staff linking and dashboard/requests | IMPLEMENTED | `server/src/modules/hospitals/*`, `facilities.test.ts` | Staff activity summaries for AI planned in D |
+| Blood bank registration, profile, staff and dashboard | IMPLEMENTED | `server/src/modules/bloodbanks/*`, `facilities.test.ts` | None for current scope |
+| Component inventory, screening, quarantine, expiry sweep | IMPLEMENTED | `server/src/modules/inventory/*`, `inventory.test.ts` (5 tests) | Background expiry job planned in F |
+| Reservations (reserve, release, fulfil) with concurrency safety | IMPLEMENTED | `inventory/service.ts`, concurrency test | None for current scope |
+| Low-stock and near-expiry alerts | IMPLEMENTED | `inventory/rules.ts`, `inventory.test.ts` | Report export planned in G |
+| Transfers (request, approve, reject, dispatch, receive, cancel) | IMPLEMENTED | `server/src/modules/transfers/*`, `transfers.test.ts` (6 tests) | Realtime and recommendations planned |
+| Verified network aggregate availability | IMPLEMENTED | `server/src/modules/network/router.ts`, `transfers.test.ts` | Analytics, facility status and reports planned in G |
+| Facility verification queue and decisions | IMPLEMENTED | `server/src/modules/admin/router.ts`, `facilities.test.ts` | Document upload/OCR review planned in I |
+| Clinical compatibility/eligibility sign-off | BLOCKED | Code marks rules as pending clinical sign-off in docs | Needs documented approval from qualified professionals |
+| Rescue Chain workflows (waves, backups, escalation, timeline) | PARTIALLY IMPLEMENTED | Wave 1/2, accept/decline, manual escalate, auto backup on decline, timeline, duplicate flag | No timeout worker, no response-time analytics, no dedicated rescue view, no escalation recommendation |
+
+## 3. Clients and design system
+
+| Capability | Status | Evidence | Gap / next step |
+| --- | --- | --- | --- |
+| Mobile app foundation (Expo SDK 58, Expo Router, secure session, workspaces) | IMPLEMENTED | `mobile/src/app/*`, `mobile/src/auth/AuthContext.tsx`, typecheck/export pass | Native run on Android device not done |
+| Mobile patient journeys (home, SOS wizard, requests, detail, discover) | IMPLEMENTED | `mobile/src/features/{home,sos,requests,discover}` | Verified via Expo web preview; native verification pending |
+| Mobile donor journeys (availability, matches, card, privacy) | IMPLEMENTED | `mobile/src/features/{home/donor,donor}` | Native verification pending |
+| Mobile hospital journeys (dashboard, request actions, transfers) | IMPLEMENTED | `mobile/src/features/{home,requests,transfers}` | Native verification pending |
+| Mobile blood bank journeys (inventory, alerts, reservations, transfers) | IMPLEMENTED | `mobile/src/features/{home,inventory,transfers}` | Native verification pending |
+| Mobile admin journeys (overview, verify) | IMPLEMENTED | `mobile/src/features/{home/AdminHome,admin}` | Command Center, TrustGuard, reports missing |
+| Mobile push notifications | BLOCKED | No push library or registration code; Expo deps list has no notifications package | Needs F implementation, FCM credentials, test device, user approval |
+| Android device/emulator testing | BLOCKED | No emulator/SDK/adb in this environment (Phase 6 report) | Needs Android Studio/device |
+| Deep links | PARTIALLY IMPLEMENTED | `scheme: pulseconnect` in `mobile/app.json`; Expo Router paths exist | No tested link handling for requests/matches/transfers |
+| Shared design tokens and themes (web + mobile) | IMPLEMENTED | `design/tokens.json`, `scripts/build-design-tokens.mjs`, `src/design/*`, `mobile/src/theme/*`, `docs/DESIGN_SYSTEM.md` | Extend for new UI components |
+| Mobile UI primitives and states | IMPLEMENTED | `mobile/src/components/ui/*` (10 components incl. loading/error/empty states, sheets, hold-to-confirm) | Add chat/voice/chart/upload components in later milestones |
+| Web live SOS screen | IMPLEMENTED | `src/features/sos/SosLive.tsx`, `src/api/client.ts`, live preview verified in Phase 6 | Shares login separately; unify in B |
+| Web hospital/blood-bank console | IMPLEMENTED | `src/features/org/OrgLive.tsx` (hospitals, blood banks & inventory, network & transfers) | No admin/TrustGuard/report views |
+| Legacy web screens (overview, requests, receiver request, donor network, tracked donors, donor profile, centres, admin console) | SIMULATED | `src/App.tsx` uses `seedRequests`, `seedCentres`, local state; badge `Demo UI · sample data` | Replace with live API modules in B; remove `@ts-nocheck` |
+| Web Pulse Assist chat | SIMULATED | `src/App.tsx` + `src/languages.ts` canned replies; shows "AI service ready" | Misleading badge; replace with real PULSE AI in D or label planned in B |
+| Web integration tests / Playwright | PLANNED | No Playwright dependency or tests | Milestone B/J |
+| Web accessibility audit | PLANNED | No automated or recorded audit | Milestones B/C/J |
+
+## 4. Advanced intelligence capabilities
+
+| Capability | Status | Evidence | Gap / next step |
+| --- | --- | --- | --- |
+| PULSE AI text assistant | PLANNED | No `ai-service/`, no `/assistant` module | Milestone D |
+| Multi-agent orchestrator (A–G specialist agents) | PLANNED | No agent code | Milestone D |
+| Secure AI tool/DB retrieval with RBAC and facility scope | PLANNED | No tool registry | Milestone D |
+| AI conversation history and user privacy controls | PLANNED | No conversation model/tables | Milestone D |
+| AI report generation and operational summaries | PLANNED | No report or AI module | Milestones D/G |
+| PULSE Voice (STT, TTS, multilingual, interruption, mic consent) | PLANNED | No speech libraries or code | Milestone E |
+| Multilingual PULSE AI (Hindi, English, Marathi, more) | PARTIALLY IMPLEMENTED | Language list and canned reply map in `src/languages.ts` (demo only) | Real multilingual AI planned in D/E |
+| Network Intelligence analytics and network reports | PARTIALLY IMPLEMENTED | Verified directory + aggregate availability API; no analytics/reports | Milestone G |
+| Facility status monitoring and onboarding workflow | PARTIALLY IMPLEMENTED | Registration, pending/verified states, verification queue | Operational status dashboard/monitoring planned in G |
+| Resource Router (recommendations, human-approved transfers) | PLANNED | No recommendation code | Milestone I |
+| PULSE Predict (demand, shortage, expiry, trends) | PLANNED | `Prediction` model + enums only; no Python service or API | Milestone H |
+| Model versioning, evaluation, confidence, drift monitoring | PLANNED | No model code or evaluation data | Milestone H |
+| PULSE TrustGuard rule engine and risk scoring | PARTIALLY IMPLEMENTED | Duplicate SOS rule writes `TrustFlag` (`DUPLICATE_REQUEST`) | More rules, scoring, queue, review history in H |
+| TrustGuard admin review queue and investigation history | PLANNED | `TrustFlag` review fields exist; `flags.review` permission seeded; no endpoints/UI | Milestone H |
+| Care Journey (profile, history, timeline, documents, reminders) | PARTIALLY IMPLEMENTED | Patient profile in schema; SOS history/timeline via requests; donor history/card; no care timeline/documents/reminders | Milestones B/I/J |
+| Digital Twin simulation | PLANNED | No simulation code, tables or UI | Milestone I |
+| Document upload, OCR, classification, metadata extraction | PLANNED | `VerificationRecord.documentRefEncrypted` text reference only | Milestone I |
+| Document verification workflow and expiry reminders | PARTIALLY IMPLEMENTED | Manual facility verification exists; no documents, OCR, access log or reminders | Milestone I |
+| PULSE Command Center | PARTIALLY IMPLEMENTED | Admin APIs (users, verification) and mobile admin overview; no global dashboard/alerts/reports/health view | Milestone G |
+| Community Connect (campaigns, camps, volunteers, awareness) | PLANNED | `DonationCampaign`, `CampaignRegistration` models exist; no APIs/UI | Milestone J |
+| Real-time updates (Socket.IO) | PLANNED | No socket dependency or server | Milestone F |
+| Background workers (BullMQ/Redis) | PLANNED | Redis in Compose and `REDIS_URL` env only; no code | Milestone F |
+| Notification outbox and delivery adapters | PARTIALLY IMPLEMENTED | `Notification` rows created as `QUEUED`; `Notification`/`PushDevice` models exist | No sender, retry worker, provider adapters or push registration; Milestone F |
+| In-app/email/SMS/push delivery | PLANNED | No provider code; no real notifications sent | Milestone F; push delivery blocked on FCM/device |
+
+## 5. Testing, docs and delivery
+
+| Capability | Status | Evidence | Gap / next step |
+| --- | --- | --- | --- |
+| API automated tests | IMPLEMENTED | 11 files, 117 tests passing at `5daf15b` (Vitest + Supertest, real PostgreSQL test schema) | Add tests for every new module |
+| Mobile typecheck and bundle export | IMPLEMENTED | `npm run typecheck`, Expo export web + Android pass | No component/E2E tests yet |
+| Web build and lint | IMPLEMENTED | `tsc -b && vite build` and `oxlint` pass, 0 errors / 39 warnings | Warnings remain; no unit/E2E tests |
+| CI pipeline | IMPLEMENTED | `.github/workflows/ci.yml`: web, API, mobile jobs; OpenAPI and token diff checks | Add Python, Redis worker and E2E jobs with later milestones |
+| OpenAPI specification | IMPLEMENTED | `docs/openapi.json` v0.5.0, 74 paths / 84 operations | Update in every API milestone |
+| Architecture, API, DB, security, design docs | IMPLEMENTED | `docs/ARCHITECTURE.md`, `API.md`, `DATABASE.md`, `SECURITY.md`, `DESIGN_SYSTEM.md` | This expansion adds the 5 Milestone A docs |
+| Milestone A audit/architecture docs | IMPLEMENTED | This commit adds `MASTER_PRODUCT_VISION.md`, `ADVANCED_FEATURES_ARCHITECTURE.md`, `AI_SYSTEM_ARCHITECTURE.md`, `IMPLEMENTATION_ROADMAP.md`, `FEATURE_STATUS_MATRIX.md` | Keep updated each milestone |
+| External provider costs | BLOCKED | No paid service approved or purchased | Needs explicit user approval before any paid provider |
+
+## 6. Summary notes
+
+- The strongest real layer today is the API and database: auth/RBAC, SOS/matching, donor self-service, facilities, inventory, transfers and verification have integration tests.
+- The Android app covers the core journeys and shares the design system, but native device testing and push are not done.
+- The web app is split between two real live modules and one large in-memory demo layer. Milestone B must fix this before PULSE AI or Command Center rely on web parity.
+- Every advanced capability in directive sections 3–16 is either PLANNED or has only a schema/base fragment, except the Rescue Chain, Network Intelligence, TrustGuard and document verification pieces marked PARTIALLY IMPLEMENTED above. No advanced UI is counted as complete.
+- Synthetic demo UI exists only in the legacy web demo screens. It must stay labelled until replaced and must never be connected to a claim of live data.

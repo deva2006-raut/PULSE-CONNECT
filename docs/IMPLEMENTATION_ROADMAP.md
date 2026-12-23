@@ -1,0 +1,283 @@
+# PULSE CONNECT — Implementation Roadmap (Advanced Expansion)
+
+Status: Milestone A planning document  
+Date: 2026-12-23  
+Baseline: `development` at `5daf15b`  
+Related: [`MASTER_PRODUCT_VISION.md`](MASTER_PRODUCT_VISION.md), [`ADVANCED_FEATURES_ARCHITECTURE.md`](ADVANCED_FEATURES_ARCHITECTURE.md), [`AI_SYSTEM_ARCHITECTURE.md`](AI_SYSTEM_ARCHITECTURE.md), [`FEATURE_STATUS_MATRIX.md`](FEATURE_STATUS_MATRIX.md)
+
+## 1. Delivery rules
+
+- Work continues on `development`. Never push to `main`.
+- Preserve Phases 1–6 and all working endpoints/screens.
+- One milestone per commit (or a small sequence of commits for that milestone). Each milestone is pushed to `origin/development` only after its checks pass.
+- Implement real behaviour with tests. A UI screen alone does not complete a milestone.
+- Add a database migration only when the milestone needs it. Keep changes additive.
+- Update `docs/API.md`, `docs/openapi.json`, architecture docs and `README.md` in the same milestone.
+- No public deployment, paid service, paid AI key or real notification sending without explicit user approval.
+- Each milestone report uses the 11 points requested in the directive (present before, new work, files, APIs, DB changes, security controls, automated tests, manual checks, external dependencies/costs, limitations, git status).
+
+## 2. Dependency order and status
+
+| Milestone | Name | Status at start of expansion | Depends on | Planned output |
+| --- | --- | --- | --- | --- |
+| A | Audit, architecture and design system | **In progress — these documents** | Phases 1–6 | Audit + 5 docs + design-system gap review |
+| B | Complete web API integration and UI verification | Planned (next) | A | Modular live web app, remove `@ts-nocheck`, Playwright smoke tests |
+| C | Android foundation and core user journeys | **Mostly built in Phase 6**; remaining items below | A | Full mobile parity, Android test evidence, deep links, AI entry |
+| D | PULSE AI conversation engine and secure tools | Planned | B/C (at least one client), A | FastAPI service + assistant module + read-only tools + history |
+| E | Voice and multilingual interaction | Planned | D | STT/TTS adapters, voice UX, multilingual tests |
+| F | Real-time notifications and background jobs | Planned | D (notifications can start earlier), API | Redis/BullMQ worker, Socket.IO, outbox delivery, timeout jobs |
+| G | Network Intelligence and Command Center | Planned | F (for live alerts), D (for AI summaries) | Network analytics/reports, admin command centre |
+| H | Predictive Analytics and TrustGuard | Planned | F, D, ai-service | Synthetic-first prediction models, TrustGuard rules and review queue |
+| I | Digital Twin, Resource Router, Document Intelligence | Planned | F, D, G/H | Simulation engine, read-only recommendations, secure documents |
+| J | Community Connect, full testing and security audit | Planned | All | Campaigns, E2E, security audit, pilot checklist |
+
+Milestones can overlap in research, but code order follows the dependency column. FCM push delivery is blocked on device and credential approval; it does not block the rest of F.
+
+## 3. Milestone A — Audit, architecture and design system
+
+**Goal:** establish an evidence-based baseline and architecture before adding features.
+
+Work items:
+
+- [x] Inspect Git state, branches and latest commits.
+- [x] Inspect API routes, schema, seed, auth/RBAC, tests, migrations, docs and CI.
+- [x] Inspect web and mobile clients, demo-only code and reusable components.
+- [x] Write the five Milestone A documents.
+- [x] Review the existing design system (`docs/DESIGN_SYSTEM.md`, Phase 6 tokens and mobile primitives); note gaps for later milestones.
+
+Outputs:
+
+- `docs/MASTER_PRODUCT_VISION.md`
+- `docs/ADVANCED_FEATURES_ARCHITECTURE.md`
+- `docs/AI_SYSTEM_ARCHITECTURE.md`
+- `docs/IMPLEMENTATION_ROADMAP.md`
+- `docs/FEATURE_STATUS_MATRIX.md`
+
+Design-system review result:
+
+- Existing: shared tokens (`design/tokens.json`), web CSS tokens, mobile theme, typography, spacing/radius/motion, light/dark themes, 10 mobile UI primitives, loading/error/empty/offline/synthetic/live states.
+- Gaps for later milestones: no chat/voice components, no data-table/chart/report components for Command Center or Predictive UI, no document upload/review components, legacy web screens do not fully use shared classes, and web has no component test setup. These are added inside the milestones that need them (B, D, E, G, I).
+
+Database changes: none.  
+API changes: none.  
+Tests: none added in A; baseline checks from `5daf15b` remain valid (server typecheck/build, 117 tests, mobile typecheck + web/android export, web build/lint, token and OpenAPI diff checks).  
+Exit criteria: all five documents exist and match the code; audit findings are listed with statuses; no runtime behaviour changed.
+
+## 4. Milestone B — Complete web API integration and UI verification
+
+**Goal:** make the web app a real role-based client of the existing API, not a demo layer beside it.
+
+Prerequisites: A.
+
+Work items:
+
+1. Inspect `src/App.tsx` (single file, `// @ts-nocheck`) and split it into feature modules under `src/features/` with TypeScript enabled. Remove `@ts-nocheck`.
+2. Replace in-memory demo screens with live API-backed screens, or keep a clearly isolated demo route only where no live feature exists yet:
+   - Unified login/register with real `/auth` endpoints and route guards (today SosLive and OrgLive each have their own sign-in form).
+   - Overview/home dashboard from role-scoped endpoints.
+   - Blood requests list and detail from `/requests` (reuse `SosLive` pieces).
+   - Receiver request form through `POST /requests` with validation and idempotency.
+   - Donor network/profile from donor and match APIs; tracked donors derived from real matches only.
+   - Hospitals and centres from `/hospitals` and `/network/availability` where permitted.
+   - Admin users/facility verification views from `/admin` endpoints.
+   - Pulse Assist and other unbuilt advanced views: remove false "AI service ready" claims; show "Planned" or route to real PULSE AI when Milestone D lands.
+3. Remove fake counters, hardcoded names and fake notifications. Label any remaining synthetic sample explicitly.
+4. Complete state handling: loading, empty, error, success, offline, permission denied, verification pending, synthetic and live labels.
+5. Add web tests: unit tests for client/auth helpers and Playwright smoke tests for login, SOS creation, request detail and role guards. Add to CI.
+6. Verify existing web styling and dark mode after migration; extend shared design-system classes where needed.
+
+Likely APIs: mostly existing; small read-model additions only if a screen cannot be built from current endpoints (for example an admin summary endpoint).  
+Database: none expected.  
+Exit criteria: no `@ts-nocheck` in live web code; no fake live data on API-backed screens; web build/lint/tests pass; Playwright smoke passes against local API; screenshots recorded.
+
+## 5. Milestone C — Android foundation and core user journeys
+
+**Goal:** close the remaining mobile gaps on top of Phase 6.
+
+Present at baseline: Expo SDK 58 app, Expo Router, secure login/session, workspace navigation, patient SOS/requests/discover, donor home/card/privacy/matches, hospital requests/transfers, blood bank inventory/transfers, admin verify, account/theme/offline banner. Verified only by typecheck, Expo web preview and Android bundle export. No native device run.
+
+Remaining work:
+
+1. Run the app on a real Android emulator/device; fix native issues (fonts, safe areas, keyboard, back button, deep links).
+2. Deep links: map `pulseconnect://` links and Expo Router paths for request detail, donor match and transfer notifications; validate IDs and authentication.
+3. Notifications: add push device registration API and Expo notification handling (depends on F provider/credentials; in-app notification list can land before push).
+4. Add PULSE AI and voice entry screens after D/E, reusing shared UI primitives.
+5. Accessibility pass: labels, contrast, touch targets, screen-reader focus order; test on Android.
+6. Align any remaining mobile flows with B/D (for example care timeline, report links).
+7. Add Android build profile and CI export check remains; EAS/Play Store publish is a separate approval gate.
+
+Database/API: push device registration (`PushDevice` model exists), `GET /notifications` and read endpoints planned in F.  
+Exit criteria: native run evidence on an emulator/device; manual test list for each role; no password/token in plain storage; export and typecheck pass; unresolved device limits reported honestly.
+
+## 6. Milestone D — PULSE AI conversation engine and secure tool integration
+
+**Goal:** a real, grounded text assistant with conversation history and permission-safe tools.
+
+Prerequisites: B or C client, A architecture.
+
+Work items:
+
+1. Create `ai-service/` (FastAPI, Python, `pytest`) with:
+   - `/health`, `/v1/plan`, `/v1/respond` internal endpoints protected by `AI_SERVICE_TOKEN`.
+   - Orchestrator with safety check, language detection, agent routing and JSON tool planning.
+   - Agent definitions A–G, initially read-only and single-agent per turn.
+   - Deterministic fallback router/templates for the supported question classes, so the service works without an LLM key.
+   - Optional LLM provider adapter (disabled without keys); prompts stored in code with versions.
+2. Add API `assistant` module:
+   - Migration for `AiConversation` and `AiMessage`.
+   - Endpoints: list/create/get/delete conversations, send message, maybe regenerate.
+   - Tool registry with permission/scope checks mapped to existing services; audit metadata.
+   - Output policy check; labels for synthetic data and data source.
+3. Web + mobile chat UI: conversation list, message thread, agent/source badges, loading/error/offline states, starter questions, permission-aware suggestions, delete history.
+4. Safety and grounding tests: permission matrix, tenant isolation, tool-only facts, refusal list, empty results, injection, history delete.
+5. Demo: the three directive examples using live local data with correct role scope.
+
+No write tools in D. Data-changing intents return navigation or "use the request form" guidance.  
+External dependencies: none required; optional LLM provider key needs user approval (free tier/local preferred).  
+Exit criteria: API + Python tests pass; answers match database fixtures; unauthorised users are refused; no AI service DB access; docs/OpenAPI updated.
+
+## 7. Milestone E — Voice and multilingual interaction
+
+**Goal:** hands-free, safe voice conversation in Hindi, English, Marathi and additional best-effort languages.
+
+Prerequisites: D.
+
+Work items:
+
+1. Language layer: detect and persist language; English/Hindi/Marathi reply tests; code labels unchanged.
+2. STT/TTS adapter interfaces on mobile and web; free/local/browser/OS adapters first; optional server adapter disabled by default.
+3. Voice UI state machine: idle, requesting permission, listening (visible indicator + timer), processing, speaking, interrupted/cancelled, error, typing fallback. Release microphone on stop/background.
+4. Allowlisted voice navigation commands and read queries; write commands become confirmation cards only.
+5. API endpoints if server STT/TTS is enabled (`/assistant/voice/transcribe`, synthesis), with rate limits and no audio retention by default.
+6. Tests: permission denied, cancel/interrupt, offline/network failure, STT failure, transcript review, no background recording, multilingual grounding.
+7. User consent text and privacy controls; update SECURITY.md and AI architecture docs.
+
+External dependencies: device microphone for real verification; optional paid STT/TTS is not enabled without approval.  
+Exit criteria: text fallback works everywhere; voice works on supported test targets; tests cover consent/cancel/failure; no continuous recording.
+
+## 8. Milestone F — Real-time notifications and background jobs
+
+**Goal:** reliable event delivery and background work with retries.
+
+Prerequisites: API, Redis available locally; D optional for AI integration.
+
+Work items:
+
+1. Add Redis client + BullMQ, worker entry process, queue configuration and graceful shutdown.
+2. Worker jobs: notification outbox delivery, match expiry/backup activation, reservation expiry sweep, other jobs added by later milestones.
+3. Provider abstraction: in-app (Socket.IO) and local console adapter first; push/email/SMS adapters implemented but disabled unless configured and approved.
+4. Socket.IO server with JWT handshake, room authorization, events listed in the architecture doc; client integration on mobile and web.
+5. Push device registration endpoints using existing `PushDevice`; notification list/read APIs.
+6. Admin replay/failed-notification view (permissioned, audited).
+7. Tests: retry/backoff, idempotency, failure recovery, room authorization, expiry worker activation, provider adapter behaviour. Use a local Redis service in CI.
+8. Update env example, Docker/CI and docs. No real messages sent.
+
+External dependency: FCM credentials and a test device for real push. Until then, push delivery is blocked; in-app realtime and worker tests proceed.  
+Exit criteria: queued notifications reach in-app delivery in tests; worker survives failures; unauthorized sockets get no events; no fake "delivered" status.
+
+## 9. Milestone G — Network Intelligence and Command Center
+
+**Goal:** professional network analytics and a real admin operations view.
+
+Prerequisites: F for live events (basic read views can start after B), D for AI summaries.
+
+Work items:
+
+1. `analytics` and `reports` modules with scoped read models: facility counts, aggregate component availability, open transfers, request turnaround, donor response times, fulfilment rates, facility status.
+2. `GET /network/availability` extension if needed for filters; recommendations deferred to I.
+3. Admin command centre endpoints (overview, alerts, system health, report list) with strict admin permissions. Add `audit.read` usage and report exports with CSV injection protection.
+4. Web Command Center UI with real charts/tables and state handling; mobile admin overview refresh; optional AI summary from D with source links.
+5. TrustGuard alert widget appears only when H exists; until then it says not enabled.
+6. Tests for scope, permission, aggregation correctness and export safety.
+
+Database: optional summary/materialized read models only if measured slow; otherwise query real tables.  
+Exit criteria: every widget shows real API data; non-admins get 403/404; reports export correctly and are audited.
+
+## 10. Milestone H — Predictive Analytics and TrustGuard
+
+**Goal:** honest prediction models and explainable fraud/risk monitoring.
+
+Prerequisites: F (jobs, realtime), D (ai-service), data from existing tables.
+
+Work items:
+
+1. Prediction service in `ai-service`:
+   - Document datasets/features and synthetic data generation for training/evaluation.
+   - Baselines: moving average, seasonal naive, simple regression/gradient boosting where suitable.
+   - Output with scope, component, group, horizon, predicted units, shortage risk, confidence/uncertainty, `dataSource` (`SYNTHETIC` initially), model version, explanation and limitations.
+   - Model cards, evaluation on time split, model versioning, drift metrics design.
+   - `analytics` module prediction endpoints and optional persisted `Prediction` rows.
+2. TrustGuard module:
+   - Versioned explainable rules (duplicate SOS, rapid creation, failed-login/lockout spikes, facility data mismatch, unusual inventory adjustments/discards, transfer anomalies, abnormal 403/access patterns).
+   - Risk score with contribution reasons; flags written to `TrustFlag` (reuse `rule`, `severity`, `score`, `details`, review fields).
+   - Admin review queue, detail with investigation history, review actions and notes; every review audited.
+   - No auto-ban/suspend; clear wording; false-positive workflow (`CLEARED_FALSE_POSITIVE`).
+3. UI: admin TrustGuard queue and prediction panels labelled `SYNTHETIC` with confidence and limitations; no accuracy claim without evaluation output.
+4. Tests: rule unit tests, threshold boundaries, scope/permission, review transitions, prediction contract and evaluation fixture.
+
+External dependencies: none for synthetic baseline. Real-data training waits for verified production data and approval.  
+Exit criteria: evaluation report reproducible; predictions show source/version/confidence; admins can review flags with audit; no automated punishment.
+
+## 11. Milestone I — Digital Twin, Resource Router, Document Intelligence
+
+**Goal:** simulation, resource recommendations and secure document workflows.
+
+Prerequisites: F, D, G/H data.
+
+Work items:
+
+1. **Digital Twin:** `simulations` module + `SimulationScenario`/`SimulationRun` migration; deterministic scenario engine reading snapshots only; demand spike, shortage, supply delay, allocation and transfer comparison; simulation dashboards/reports clearly marked `Simulation · synthetic data`; tests prove no operational table writes.
+2. **Resource Router:** read-only recommendation endpoint using verified facilities, authorised/aggregate stock, component requirement, transfer status and coarse distance where permitted; ranked options with reasons and disclaimers; staff approve actual transfer via existing `POST /transfers`.
+3. **Document Intelligence:** `documents` module + tables; local storage adapter outside web root; upload validation (MIME/size/type), checksum, access logs; OCR/classification job in ai-service via adapter (or disabled with clear state); admin review queue linked to existing verification workflow; expiry reminders via worker; human decision only.
+4. UI for documents (upload for facility verification, admin review) and simulations/recommendations; state labels and permission checks.
+5. Security tests: unauthorized document access, path traversal, wrong MIME, oversize, review permission, audit rows; simulation isolation; router scope.
+
+External dependencies: OCR stack choice and malware scanning are environment dependencies; no paid storage enabled.  
+Exit criteria: no auto-approval of documents; simulations cannot mutate data; transfer still human-approved.
+
+## 12. Milestone J — Community Connect, full testing and security audit
+
+**Goal:** community features and launch-readiness evidence.
+
+Prerequisites: all prior milestones needed for the selected release scope.
+
+Work items:
+
+1. Community Connect: campaigns for verified blood banks/hospitals, public/verified listing, donor registration/attendance, campaign analytics, awareness content with moderation, consent-based communications, preferences. Reuse `DonationCampaign` and `CampaignRegistration`; add fields only if needed.
+2. Care Journey completion: patient profile, history/timeline, document links, reminders/preferences, multilingual assistant access.
+3. Full test pass: Playwright E2E for critical flows, API integration/unit coverage, Python tests, worker tests; CI covers all jobs.
+4. Security audit: dependency audit, SAST, secret scan, OWASP API Top 10 tests, authorization/tenant tests, upload tests, rate-limit checks.
+5. Basics load check on SOS creation, matching and AI message path.
+6. Documentation: staging guide, backups, monitoring, incident contact, pilot checklist, clinical sign-off record, DPDP review record.
+7. Only after approval: staging deployment or Android publishing. No public launch in this milestone by default.
+
+Exit criteria: CI green; no open high/critical security findings in scope; evidence attached; approved pilot checklist; explicit user approval before any public deployment or paid service.
+
+## 13. Cross-cutting risks and mitigations
+
+| Risk | Impact | Mitigation |
+| --- | --- | --- |
+| AI leaks data across roles/facilities | High | API-owned tool registry + per-tool scope tests + redacted context |
+| AI invents live counts or gives clinical advice | High | Tool-only grounding, safety checks, refusal list, output validation, deterministic fallback |
+| Web migration breaks existing demo UI | Medium | Replace screen by screen, keep live SOS/Org views stable, build/lint/Playwright at each step |
+| Redis/worker complexity | Medium | Outbox idempotency, retries, tests, graceful shutdown, local Redis |
+| Push/FCM cannot be verified | Medium | Adapter boundary; in-app realtime first; report blocked status honestly |
+| Documents or OCR auto-approve wrongly | High | Human review only; OCR values shown as suggestions; audit |
+| Prediction claims without real data | High | `SYNTHETIC` label, model cards, no accuracy claims before evaluation |
+| Digital Twin writes real data | High | Read-only snapshot, separate tables, tests block mutations |
+| No clinical sign-off | High | Keep rules advisory; block production use of clinical rules until approved |
+| No Android device/emulator | Medium | Native testing is a C/F gate; report as blocked until hardware exists |
+| Scope too large for one change | High | Milestone-by-milestone commits with exit checks; no milestone marked complete on UI alone |
+
+## 14. Definition of done for every milestone
+
+A milestone is complete only when:
+
+1. Real functionality is merged on `development`.
+2. Automated tests cover the new rules and permission paths and pass in CI.
+3. OpenAPI and docs are updated and generated files match.
+4. Security and privacy controls are implemented and tested.
+5. A working demonstration is shown or its evidence is attached.
+6. Unresolved dependencies and limitations are stated plainly.
+7. Backward compatibility is verified with existing tests.
+8. Commit message and report follow the 11-point format; `main` is untouched.

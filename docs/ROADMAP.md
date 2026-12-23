@@ -5,6 +5,11 @@ docs and a short report. A phase is complete only when its acceptance checks pas
 
 Legend: ✅ done · ⏳ next · ☐ planned
 
+> Advanced expansion: the directive milestones A–J, architecture and verified feature status are
+> in [`IMPLEMENTATION_ROADMAP.md`](IMPLEMENTATION_ROADMAP.md),
+> [`ADVANCED_FEATURES_ARCHITECTURE.md`](ADVANCED_FEATURES_ARCHITECTURE.md) and
+> [`FEATURE_STATUS_MATRIX.md`](FEATURE_STATUS_MATRIX.md).
+
 ---
 
 ## PHASE 1 — Repository Audit and Architecture Foundation ✅
