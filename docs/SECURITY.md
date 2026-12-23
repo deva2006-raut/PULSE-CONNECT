@@ -106,6 +106,20 @@ Implemented in Phase 5:
 
 Known limits in this phase: no background job for expiry (sweep runs lazily on inventory access and via an explicit endpoint); one transfer per inventory unit (the `TransferItem.inventoryUnitId` unique constraint); documents are stored as reference text only (no file upload pipeline yet); reports endpoints are not implemented.
 
+## 3c. Mobile app and donor self-service controls (Phase 6)
+
+Implemented in Phase 6:
+
+- Same API and authorization model: the Expo app calls the existing `/api/v1` endpoints with a Bearer access token; roles and permissions still come from the database on every request. No auth check is weakened or bypassed for mobile.
+- Session storage: the access token stays in memory. On web the refresh token stays in the existing `HttpOnly; SameSite=Strict` cookie. On native builds the refresh value from the login/refresh `Set-Cookie` header is stored in `expo-secure-store` (OS keystore) and sent back in the `Cookie` header; it is never written to plain AsyncStorage. Sign-out calls `/auth/logout` and clears the stored value.
+- Donor privacy: `/donors/me`, `/donors/me/consents`, `/donors/me/donations` and `/donors/me/card` require `donors.manage.self` and return only the caller's own data with coarse area fields. No exact coordinates, address ciphertext, patient details or other donors' data are returned.
+- Consent enforcement: becoming `AVAILABLE` requires active `DATA_PROCESSING` and `LOCATION_SHARING` consent; otherwise the API returns 409 `CONSENT_REQUIRED`. Revoking either matching consent immediately sets availability to `UNAVAILABLE` so the donor leaves matching. Granting consent again does not silently make the donor available; the donor must confirm availability separately.
+- Sensitive actions in the UI: PULSE SOS uses a three-step review plus a 1.4-second press-and-hold confirmation and a required acknowledgement checkbox, with an `Idempotency-Key` per submission. Availability changes, consent changes, match accept/decline, request lifecycle actions, inventory changes and transfer transitions use confirmation sheets that state the effect before the API call.
+- Honest status: records created in demo mode show `Synthetic demo` labels; empty/loading/error/offline states are explicit. The offline banner uses NetInfo and never claims data is live while offline. No screen promises blood availability or clinical eligibility; the donor card states it is not a government ID.
+- No new third-party services, analytics, push providers or paid services are added. No real notifications are sent. The refresh token is not logged; mobile logs follow the same API logging rules.
+
+Known limits in this phase: no FCM/APNs push registration or background notification handling (push tokens are not registered; matches and updates appear when the app refreshes); no Android emulator or device build was run in this environment (only Expo web preview and Android bundle export); no certificate pinning or jailbreak detection.
+
 ## 4. Authorization (Phase 3+)
 
 - RBAC with `Role`, `Permission`, `UserRole`. Middleware `requirePermission('sos:moderate')`.

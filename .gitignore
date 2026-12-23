@@ -20,6 +20,13 @@ dist-ssr
 # Server generated Prisma client
 server/src/generated
 
+# Phase 6 mobile build output and local preview helpers
+.tmp/
+mobile/.expo
+mobile/.export-check
+mobile/dist
+mobile/web-build
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

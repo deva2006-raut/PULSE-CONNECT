@@ -1,0 +1,105 @@
+import { View } from 'react-native'
+import { useRouter } from 'expo-router'
+import { apiFetch } from '../../api/client'
+import type { BloodBankOwner, HospitalOwner, SosRequest } from '../../api/types'
+import { useApi } from '../../hooks/useApi'
+import { AppText } from '../../components/ui/AppText'
+import { Banner, EmptyState, ErrorState, LoadingState, SafetyNote } from '../../components/ui/States'
+import { Button } from '../../components/ui/Button'
+import { Card } from '../../components/ui/Card'
+import { PageHeader, SectionHeader, StatCard, StatGrid } from '../../components/ui/Screen'
+import { RequestCard } from '../requests/RequestCard'
+import { CLOSED_REQUEST_STATUSES, errorText } from '../../utils/format'
+
+export default function AdminHome() {
+  const router = useRouter()
+  const overviewApi = useApi(async () => {
+    const [hospitals, banks, requests] = await Promise.all([
+      apiFetch<{ items: HospitalOwner[] }>('/admin/hospitals?verificationStatus=PENDING&limit=25'),
+      apiFetch<{ items: BloodBankOwner[] }>('/admin/blood-banks?verificationStatus=PENDING&limit=25'),
+      apiFetch<{ items: SosRequest[] }>('/requests?limit=10'),
+    ])
+    return { hospitals: hospitals.items, banks: banks.items, requests: requests.items }
+  }, [])
+  const data = overviewApi.data
+  const openRequests = (data?.requests ?? []).filter(item => !CLOSED_REQUEST_STATUSES.includes(item.status))
+  const pendingCount = (data?.hospitals.length ?? 0) + (data?.banks.length ?? 0)
+
+  return (
+    <View style={{ gap: 16 }}>
+      <PageHeader
+        eyebrow="Platform admin workspace"
+        title="Platform overview"
+        subtitle="Review pending facility verifications and keep an eye on live SOS requests."
+      />
+
+      {overviewApi.error && !data ? <ErrorState message={errorText(overviewApi.error)} onRetry={overviewApi.reload} /> : null}
+      {overviewApi.error && data ? (
+        <Banner tone="warning" title="Could not refresh overview" onRetry={() => void overviewApi.refresh()}>
+          {errorText(overviewApi.error)}
+        </Banner>
+      ) : null}
+      {overviewApi.loading && !data ? <LoadingState labelText="Loading platform overview..." /> : null}
+
+      {data ? (
+        <>
+          <StatGrid>
+            <StatCard label="Pending hospitals" value={data.hospitals.length} detail="Waiting for verification review" icon="business-outline" tone={data.hospitals.length > 0 ? 'warning' : 'success'} />
+            <StatCard label="Pending blood banks" value={data.banks.length} detail="Waiting for verification review" icon="water-outline" tone={data.banks.length > 0 ? 'warning' : 'success'} />
+            <StatCard label="Recent requests" value={data.requests.length} detail="Latest records visible to admins" icon="pulse-outline" tone="primary" />
+            <StatCard label="Open requests" value={openRequests.length} detail="Not yet closed in recent list" icon="time-outline" tone="navy" />
+          </StatGrid>
+
+          <View style={{ gap: 10 }}>
+            <SectionHeader
+              title="Verification queue"
+              subtitle="Verify or reject facility registrations. Rejections need a short reason."
+              actionLabel="Open verify"
+              onAction={() => router.push('/app/verify')}
+            />
+            {pendingCount === 0 ? (
+              <EmptyState
+                icon="shield-checkmark-outline"
+                title="No pending verifications"
+                message="New hospital and blood-bank registrations that wait for review will appear here."
+                actionLabel="Refresh"
+                onAction={() => void overviewApi.refresh()}
+              />
+            ) : (
+              <Card padding={14}>
+                <View style={{ gap: 10 }}>
+                  <AppText variant="small" color="secondary">
+                    {data.hospitals.length} hospital(s) and {data.banks.length} blood bank(s) are waiting for review.
+                  </AppText>
+                  <View style={{ flexDirection: 'row' }}>
+                    <Button label="Review queue" icon="shield-checkmark-outline" size="sm" onPress={() => router.push('/app/verify')} />
+                  </View>
+                </View>
+              </Card>
+            )}
+          </View>
+
+          <View style={{ gap: 10 }}>
+            <SectionHeader
+              title="Recent SOS requests"
+              subtitle="Admin access is read-only for clinical evidence. Facility staff verify and coordinate."
+              actionLabel="View all"
+              onAction={() => router.push('/app/requests')}
+            />
+            {data.requests.length === 0 ? (
+              <EmptyState icon="document-text-outline" title="No requests yet" message="SOS requests created by patients will appear here." />
+            ) : (
+              data.requests.slice(0, 3).map(request => (
+                <RequestCard key={request.id} request={request} onPress={() => router.push(`/app/request/${request.id}`)} />
+              ))
+            )}
+          </View>
+        </>
+      ) : null}
+
+      <SafetyNote>
+        Platform admins review facilities and accounts. Clinical decisions stay with qualified hospital and blood-bank staff. Synthetic demo records stay labelled everywhere in the app.
+      </SafetyNote>
+    </View>
+  )
+}

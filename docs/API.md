@@ -57,13 +57,20 @@ Seeded roles: `DONOR`, `PATIENT`, `HOSPITAL_STAFF`, `HOSPITAL_ADMIN`, `BLOOD_BAN
 - `POST /verifications` (donor/hospital/blood bank document upload reference)
 - `GET /verifications` (admin review queue), `POST /verifications/:id/decide`
 
-### Donors (`/donors`) — Phases 3–4
+### Donors (`/donors`) — live (Phase 6)
 
-- `GET/PUT /donors/me` profile, blood group, availability, radius, notification preferences
-- `PATCH /donors/me/availability`
-- `GET /donors/me/donations`, `GET /donors/me/card` (digital donor card data)
-- `POST /donors/me/consents`, `DELETE /donors/me/consents/:type`
-- `POST /donors/blackout` (temporary pause)
+All routes require a Bearer access token and `donors.manage.self` (seeded for `DONOR`). Responses use explicit privacy-safe DTOs only: no exact coordinates, address ciphertext or contact data. Every availability or consent change writes an `AuditLog` row (`DONOR_AVAILABILITY_UPDATED`, `DONOR_CONSENT_UPDATED`).
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/me` | Own donor profile: blood group, availability, verification status, coarse area, notification preferences, `matchingReady` and the four effective consents. 404 when the account has no donor profile. |
+| PATCH | `/me/availability` | `{ availability: "AVAILABLE" \| "UNAVAILABLE" \| "DO_NOT_DISTURB" }`. `AVAILABLE` requires active `DATA_PROCESSING` and `LOCATION_SHARING` consents; otherwise 409 `CONSENT_REQUIRED`. |
+| GET | `/me/consents` | `{ items }` for `DATA_PROCESSING`, `LOCATION_SHARING`, `NOTIFICATIONS`, `EMERGENCY_CONTACT`. |
+| POST | `/me/consents` | `{ type, granted, version? }` (version defaults to `2026-1`). Grant adds a `ConsentRecord`; revoke closes the active record. Revoking `DATA_PROCESSING` or `LOCATION_SHARING` also sets availability to `UNAVAILABLE`. Returns `{ consent, donor }`. |
+| GET | `/me/donations?limit=20` | Own donation records, latest first (limit 1–50), with blood bank, hospital and component names. |
+| GET | `/me/card` | `{ card, donor }`: coordination card with `cardId` (`PC-D-XXXXXXXX`), blood group, coarse area, status, completed donation counts and a note that it is not a government ID or proof of eligibility. |
+
+Mobile client (Phase 6): the Expo app uses these routes plus the existing auth, requests, matches, hospitals, inventory, transfers, network and admin APIs. The browser build uses the `HttpOnly` refresh cookie. On Android/iOS the refresh token from `Set-Cookie` is stored in `expo-secure-store` and sent in the `Cookie` header; the backend auth contract is unchanged. `POST /donors/me/consents` replaces the earlier planned `DELETE /donors/me/consents/:type` design. `POST /donors/blackout` is not implemented.
 
 ### SOS and requests (`/requests`) — live (Phase 4)
 
@@ -228,7 +235,7 @@ Redis readiness is planned for Phase 4, when the first background jobs arrive.
 
 ## 3. Role-based access summary
 
-Live permissions seeded (Phases 4–5 use the same 20 permissions, 7 roles, 52 links): `matches.respond` (DONOR); `requests.verify`, `requests.coordinate` (HOSPITAL_STAFF, HOSPITAL_ADMIN); `requests.create`, `requests.read`, `requests.cancel.own` (PATIENT, HOSPITAL_STAFF, HOSPITAL_ADMIN, ADMIN as seeded); `hospitals.manage.own`, `bloodbanks.manage.own`, `inventory.read`, `inventory.manage`, `transfers.manage`, `hospital_staff.manage`, `bloodbank_staff.manage`, `verifications.review`; `requests.read.any` and all permissions for `ADMIN`. A platform admin is an account with `requests.read.any` and bypasses organisation scope. Organisation actions still require an active staff link for other accounts. Free-text hospital requests (no `hospitalId`) can be verified or coordinated by `ADMIN` only.
+Live permissions seeded (Phases 4–6 use the same 20 permissions, 7 roles, 52 links): `donors.manage.self` (DONOR), `matches.respond` (DONOR); `requests.verify`, `requests.coordinate` (HOSPITAL_STAFF, HOSPITAL_ADMIN); `requests.create`, `requests.read`, `requests.cancel.own` (PATIENT, HOSPITAL_STAFF, HOSPITAL_ADMIN, ADMIN as seeded); `hospitals.manage.own`, `bloodbanks.manage.own`, `inventory.read`, `inventory.manage`, `transfers.manage`, `hospital_staff.manage`, `bloodbank_staff.manage`, `verifications.review`; `requests.read.any` and all permissions for `ADMIN`. A platform admin is an account with `requests.read.any` and bypasses organisation scope. Organisation actions still require an active staff link for other accounts. Free-text hospital requests (no `hospitalId`) can be verified or coordinated by `ADMIN` only.
 
 
 | Action | Donor | Patient/attendant | Hospital staff | Blood bank staff | Admin |

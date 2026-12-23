@@ -153,20 +153,27 @@ storage, reports exports, real-time updates.
 
 ---
 
-## PHASE 6 — Android Application
+## PHASE 6 — Android Application ✅ (app shell + screens done; FCM push deferred)
 
 Deliverables:
 
-- Expo React Native app for donors and requesters.
-- Login, push token registration, SOS form, donor alert with accept/decline, request tracking.
-- Background/foreground notification handling with FCM.
-- Demo builds via Expo Go / EAS free tier. Play Store publish only with user approval.
+- [x] Expo React Native app (`mobile/`, Expo SDK 58, Expo Router) for patients, donors, hospital staff, blood bank staff and platform admins. Compact top bar + bottom tabs below 900 px; sidebar at 900 px and wider; runs on Android and as an Expo web preview.
+- [x] Shared premium design system: `design/tokens.json` → `scripts/build-design-tokens.mjs` → `src/design/tokens.css` (web) and `mobile/src/theme/tokens.ts` (mobile); navy, teal, white and soft grey palette with red reserved for critical/emergency controls; Manrope + DM Sans; light and dark themes; reusable mobile UI primitives in `mobile/src/components/ui/` and web classes in `src/design/design-system.css`. See [`docs/DESIGN_SYSTEM.md`](DESIGN_SYSTEM.md).
+- [x] Login/session with the existing API; cookie auth on web and `expo-secure-store` refresh token on native. Role/workspace switch, account screen, light/dark/system appearance, sign-out confirmation.
+- [x] Patient: home dashboard, PULSE SOS three-step wizard with acknowledgement + press-and-hold confirmation + `Idempotency-Key`, request list/detail with tracking timeline, verified hospital discovery, explicit synthetic labels.
+- [x] Donor: availability toggle with confirmation, incoming emergency request cards with accept/decline confirmation, donation history, digital donor card, privacy/consent controls. New donor backend module (`/api/v1/donors/me*`) and integration tests.
+- [x] Hospital staff: operational dashboard, incoming request queue, verify / start matching / escalate / confirm / fulfill / cancel / expire actions with confirmations, transfer tracking.
+- [x] Blood bank staff: stock summary, low-stock alerts, reservations release/fulfill, unit reserve/quarantine/screening/discard, transfer approve/reject/dispatch/receive/cancel.
+- [x] Platform admin: platform overview, verification queue with verify/reject, read-only request view.
+- [x] Loading, empty, error, success and offline states (NetInfo banner); confirmations for sensitive actions; no fake live data.
+- [ ] Push token registration and background/foreground notification handling with FCM (not implemented; matches appear on refresh/poll).
+- [ ] Demo builds via Expo Go / EAS free tier and test-device push (no Android emulator/SDK in this environment; Android bundle export verified). Play Store publish only with user approval.
 
 Acceptance checks:
 
-- App talks to the same API with the donor role.
-- Push received on a test device in demo mode (logged) and via FCM test project.
-- Offline/retry state shown when network fails.
+- [x] App talks to the same API with patient, donor, hospital, blood bank and admin roles (API tests + Expo web preview against local API).
+- [x] Offline/retry state shown when network fails (banner + retry actions; verified in code/typecheck, not on a physical device).
+- [ ] Push received on a test device in demo mode (logged) and via FCM test project (deferred with backlog item above).
 
 ---
 

@@ -14,18 +14,21 @@ smart matching, multilingual assistance and location-based search across India.
 
 | Path | What it is | Status |
 | --- | --- | --- |
-| `src/`, `public/`, `index.html`, `vite.config.ts` | React 19 + TypeScript + Vite web app | Existing demo UI (in-memory data, demo mode) |
-| `server/` | Node.js + Express 5 + TypeScript + Prisma 7 API | Phase 5: JWT auth, RBAC, SOS requests, donor matching, hospitals, blood banks, inventory, transfers, network availability |
-| `docs/` | Audit, architecture, database, API, security, 9-phase roadmap, costs | Phase 5 (OpenAPI JSON in `docs/openapi.json`) |
+| `src/`, `public/`, `index.html`, `vite.config.ts` | React 19 + TypeScript + Vite web app | Existing demo UI (in-memory data, demo mode) + Live SOS and Hospitals & banks API views |
+| `design/`, `scripts/build-design-tokens.mjs`, `src/design/`, `mobile/src/theme/` | Shared design tokens and styles (web CSS + mobile theme) | Phase 6 design system |
+| `server/` | Node.js + Express 5 + TypeScript + Prisma 7 API | Phase 6: JWT auth, RBAC, SOS requests, donor matching, donors self-service, hospitals, blood banks, inventory, transfers, network availability |
+| `mobile/` | React Native + Expo app (Expo Router, Android + web preview) | Phase 6: patient, donor, hospital, blood bank and admin workspaces |
+| `docs/` | Audit, architecture, database, API, security, design system, 9-phase roadmap, costs | Phase 6 (OpenAPI JSON in `docs/openapi.json`) |
 | `docker-compose.yml` | Local PostgreSQL 17 + Redis 7 for development | Phase 1 |
-| `.github/workflows/ci.yml` | CI: web lint/build, API migrate, schema/typecheck/tests, OpenAPI diff check | Phase 2 |
-| `ai-service/`, `mobile/` | FastAPI AI service, Expo Android app | Planned (Phases 6–7) |
+| `.github/workflows/ci.yml` | CI: web lint/build + token check, API schema/typecheck/tests/OpenAPI check, mobile typecheck + Expo export | Phase 6 |
+| `ai-service/` | FastAPI AI service | Planned (Phase 7) |
 
 Development branch: `development`. `main` holds the original demo UI.
 Phase 1 audit with the full findings: [`docs/AUDIT.md`](docs/AUDIT.md).
 Database setup, migrations and seed: [`docs/DATABASE.md`](docs/DATABASE.md).
 API reference and live docs: [`docs/API.md`](docs/API.md).
 Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md). Costs: [`docs/COSTS.md`](docs/COSTS.md).
+Design system: [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md). Phase 6 screenshots: [`docs/screenshots/phase6/`](docs/screenshots/phase6/).
 
 ## Tech stack
 
@@ -37,7 +40,8 @@ Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md). Costs: [`docs/COSTS.md`](docs/COS
 | Queue / cache | Redis 7 + BullMQ (planned; no jobs yet) |
 | Realtime | Socket.IO (planned) |
 | AI | Python FastAPI (Phase 7) |
-| Android | React Native + Expo (Phase 6) |
+| Android | React Native 0.88 + Expo SDK 58 + Expo Router (Phase 6); TypeScript strict |
+| Design system | Shared tokens: `design/tokens.json` → CSS variables + RN theme; Manrope + DM Sans; light and dark |
 | Tests | Vitest + Supertest (API), Vitest + Playwright (web, Phase 9) |
 
 ## Run the web app
@@ -49,7 +53,26 @@ npm install
 npm run dev       # http://localhost:5173
 npm run build
 npm run lint
+npm run design:tokens  # regenerate CSS + mobile tokens from design/tokens.json
 ```
+
+## Run the mobile app (Phase 6)
+
+Prerequisites: Node.js 22+, npm, the API running locally. For a real Android device or emulator, install Android Studio / Expo Go separately.
+
+```shell
+cd mobile
+npm install
+npm run typecheck
+npm run web       # Expo web preview (also works as a quick UI check)
+npm run android   # requires an Android emulator or connected device
+npm run export:web      # static export to mobile/dist
+npm run export:android  # Android bundle check
+```
+
+The API base URL comes from `EXPO_PUBLIC_API_BASE_URL` (default `http://10.0.2.2:4000/api/v1` for the Android emulator; use your computer's LAN IP for a physical device, for example `EXPO_PUBLIC_API_BASE_URL=http://192.168.1.20:4000/api/v1`). For the web preview against a local API use `EXPO_PUBLIC_API_BASE_URL=http://127.0.0.1:4000/api/v1`.
+
+Sign in with the same accounts as the web app. The mobile app has no demo/mock data layer: every screen calls the live API and shows loading, empty, error, offline and synthetic-demo states. Sign out from **Account**. Do not commit `.env` values or tokens.
 
 ## Run the API
 
@@ -103,6 +126,10 @@ Endpoints (live now):
 | `GET /api/v1/matches` | Matches offered to the caller's own donor profile (no patient identity). |
 | `POST /api/v1/matches/:id/accept` | Donor accepts an open match. |
 | `POST /api/v1/matches/:id/decline` | Donor declines; triggers backup wave when wave 1 is exhausted. |
+| `GET /api/v1/donors/me` | Own donor profile with availability, verification, coarse area, `matchingReady` and consents (`donors.manage.self`). |
+| `PATCH /api/v1/donors/me/availability` | Set `AVAILABLE`, `UNAVAILABLE` or `DO_NOT_DISTURB`; `AVAILABLE` requires matching consents (409 `CONSENT_REQUIRED`). |
+| `GET/POST /api/v1/donors/me/consents` | List effective consents or grant/revoke one; revoking a matching consent sets availability to `UNAVAILABLE`. |
+| `GET /api/v1/donors/me/donations`, `GET /api/v1/donors/me/card` | Own donation history and digital donor card data. |
 | `POST /api/v1/hospitals/register`, `GET /api/v1/hospitals/mine`, `GET/PATCH /api/v1/hospitals/:id` | Hospital registration (PENDING), owned list, profile/address/contact management. |
 | `GET /api/v1/hospitals/:id/dashboard`, `GET /api/v1/hospitals/:id/requests` | Hospital dashboard and incoming SOS requests for authorized staff. |
 | `GET/POST /api/v1/hospitals/:id/staff`, `PATCH /api/v1/hospitals/:id/staff/:staffId` | Hospital staff list, linking, role and active state. |
@@ -168,6 +195,16 @@ ADMIN_EMAIL=you@example.com ADMIN_PASSWORD='a-strong-password-1' npm run auth:cr
 6. Inventory numbers are stock records only, not clinical compatibility or transfusion advice.
    Seed/demo records are labelled `Synthetic demo`; no real notifications are sent.
 
+### Phase 6 mobile quick start
+
+1. Start the API and keep the database up. The mobile app uses the same auth and API as the web app.
+2. Open the app (`cd mobile && npm run web` for the browser preview, or `npm run android` with an emulator/device). Sign in with a patient, donor, hospital staff, blood bank staff or admin account.
+3. Use **Account → Workspace** to switch workspaces when an account holds more than one role, and **Appearance** to switch light/dark/system.
+4. Patient: open **SOS**, complete the three steps, tick the acknowledgement, then press and hold the red confirm button for 1.4 seconds. Request tracking is under **Requests**.
+5. Donor: **Home** shows incoming requests and the availability switch (both ask for confirmation); **Donor card** and **Privacy** hold the card, donation history and consent controls.
+6. Staff workspaces: hospital staff verify and coordinate requests; blood bank staff manage inventory/alerts/reservations and transfers; platform admins verify pending facilities under **Verify**.
+7. Design tokens are shared with the web app: edit `design/tokens.json`, run `npm run design:tokens`, and commit the regenerated `src/design/tokens.css` and `mobile/src/theme/tokens.ts`. See [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md).
+
 Roles seeded: `DONOR`, `PATIENT`, `HOSPITAL_STAFF`, `HOSPITAL_ADMIN`, `BLOOD_BANK_STAFF`,
 `BLOOD_BANK_ADMIN`, `ADMIN` (Super Admin). See [`docs/API.md`](docs/API.md) and
 [`docs/SECURITY.md`](docs/SECURITY.md).
@@ -190,6 +227,7 @@ Copy each example to `.env` locally. `.env` files are git-ignored. Never commit 
 - `APP_MODE=demo` (default): legacy web screens use in-memory sample data (badge `Demo UI · sample data`).
   The **Live SOS (API)** and **Hospitals & banks (API)** screens read real database records through
   the API (badge `Live API data`) and mark seeded synthetic records with `Synthetic demo` labels.
+  The Phase 6 Expo app always reads the live API and labels records that look synthetic with `Synthetic demo`.
   API seeds use synthetic records only.
 - `APP_MODE=production`: requires `NODE_ENV=production`, refuses demo seed data and
   requires real secrets. No public deployment without owner approval.

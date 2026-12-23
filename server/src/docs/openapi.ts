@@ -84,7 +84,7 @@ export const openApiDocument = {
   openapi: '3.1.0',
   info: {
     title: 'PULSE CONNECT API',
-    version: '0.4.0',
+    version: '0.5.0',
     description:
       'Backend API for the PULSE CONNECT healthcare emergency and blood resource platform. ' +
       'Phase 2 adds health, readiness and documentation endpoints. ' +
@@ -96,7 +96,9 @@ export const openApiDocument = {
       'Phase 5 adds hospital and blood bank registration and verification, staff linking, hospital dashboards ' +
       'and incoming request visibility, component-wise inventory with reservations, expiry sweeps, alerts and ' +
       'audit logs, plus a verified facility network and blood component transfer workflow. Facility addresses ' +
-      'are encrypted at rest; inventory states are stock records and never clinical decisions.',
+      'are encrypted at rest; inventory states are stock records and never clinical decisions. ' +
+      'Phase 6 adds self-service donor endpoints for the Expo app: own donor profile, availability with ' +
+      'consent checks, consent grant/revoke, donation history and a privacy-safe digital donor card.',
     license: { name: 'MIT' },
   },
   servers: [{ url: 'http://127.0.0.1:4000/api/v1', description: 'Local development' }],
@@ -113,6 +115,7 @@ export const openApiDocument = {
     { name: 'Inventory', description: 'Component-wise blood inventory, reservations, adjustments and alerts' },
     { name: 'Transfers', description: 'Blood component transfer requests, approvals, dispatch and receipt' },
     { name: 'Network', description: 'Verified facility network and aggregate component availability' },
+    { name: 'Donors', description: 'Own donor profile, availability, consents, donation history and digital donor card' },
   ],
   paths: {
     '/health': {
@@ -1112,6 +1115,61 @@ export const openApiDocument = {
         responses: { '200': ok('Network availability'), ...orgErrors },
       },
     },
+    '/donors/me': {
+      get: {
+        tags: ['Donors'],
+        summary: 'Read own donor profile',
+        description: 'Requires donors.manage.self. Returns only privacy-safe profile fields, never exact coordinates.',
+        security: bearerAuth,
+        responses: { '200': ok('Own donor profile', '#/components/schemas/DonorResponse'), ...orgErrors },
+      },
+    },
+    '/donors/me/availability': {
+      patch: {
+        tags: ['Donors'],
+        summary: 'Update own donor availability',
+        description: 'Requires donors.manage.self. Setting AVAILABLE requires active DATA_PROCESSING and LOCATION_SHARING consents, otherwise returns 409 CONSENT_REQUIRED. Audited.',
+        security: bearerAuth,
+        requestBody: requestBody('#/components/schemas/DonorAvailabilityRequest'),
+        responses: { '200': ok('Availability updated', '#/components/schemas/DonorResponse'), ...orgErrors },
+      },
+    },
+    '/donors/me/consents': {
+      get: {
+        tags: ['Donors'],
+        summary: 'List own effective consents',
+        description: 'Requires donors.manage.self. Returns one effective record for each of the four consent types.',
+        security: bearerAuth,
+        responses: { '200': ok('Own consents', '#/components/schemas/DonorConsentListResponse'), ...orgErrors },
+      },
+      post: {
+        tags: ['Donors'],
+        summary: 'Grant or revoke a donor consent',
+        description: 'Requires donors.manage.self. Revoking DATA_PROCESSING or LOCATION_SHARING also sets availability to UNAVAILABLE. Audited.',
+        security: bearerAuth,
+        requestBody: requestBody('#/components/schemas/DonorConsentUpdateRequest'),
+        responses: { '200': ok('Consent updated', '#/components/schemas/DonorConsentUpdateResponse'), ...orgErrors },
+      },
+    },
+    '/donors/me/donations': {
+      get: {
+        tags: ['Donors'],
+        summary: 'List own donation history',
+        description: 'Requires donors.manage.self. Latest first, with facility and component names.',
+        security: bearerAuth,
+        parameters: [{ name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50, default: 20 } }],
+        responses: { '200': ok('Own donation history', '#/components/schemas/DonorDonationListResponse'), ...orgErrors },
+      },
+    },
+    '/donors/me/card': {
+      get: {
+        tags: ['Donors'],
+        summary: 'Read own digital donor card',
+        description: 'Requires donors.manage.self. Coordination card only: no government ID and no clinical eligibility certification.',
+        security: bearerAuth,
+        responses: { '200': ok('Digital donor card', '#/components/schemas/DonorCardResponse'), ...orgErrors },
+      },
+    },
     '/admin/hospitals': {
       get: {
         tags: ['Admin'],
@@ -1723,6 +1781,65 @@ export const openApiDocument = {
       TransferResponse: { type: 'object', required: ['transfer'], properties: { transfer: { $ref: '#/components/schemas/Transfer' } } },
       TransferListResponse: { type: 'object', required: ['items'], properties: { items: { type: 'array', items: { $ref: '#/components/schemas/Transfer' } }, nextCursor: { type: ['string', 'null'] } } },
       TransferHistoryResponse: { type: 'object', required: ['items'], properties: { items: { type: 'array', items: { type: 'object', properties: { action: { type: 'string' }, actorId: { type: ['string', 'null'] }, actorRole: { type: ['string', 'null'] }, createdAt: { type: 'string', format: 'date-time' }, metadata: {} } } } } },
+      DonorConsent: {
+        type: 'object',
+        required: ['type', 'granted', 'version', 'grantedAt', 'revokedAt'],
+        properties: {
+          type: { type: 'string', enum: ['DATA_PROCESSING', 'LOCATION_SHARING', 'NOTIFICATIONS', 'EMERGENCY_CONTACT'] },
+          granted: { type: 'boolean' },
+          version: { type: ['string', 'null'] },
+          grantedAt: { type: ['string', 'null'], format: 'date-time' },
+          revokedAt: { type: ['string', 'null'], format: 'date-time' },
+        },
+      },
+      DonorProfile: {
+        type: 'object',
+        required: ['id', 'fullName', 'bloodGroup', 'availability', 'verificationStatus', 'searchRadiusKm', 'matchingReady', 'consents'],
+        properties: {
+          id: { type: 'string', format: 'uuid' }, fullName: { type: 'string' }, bloodGroup: { $ref: '#/components/schemas/BloodGroup' },
+          availability: { type: 'string', enum: ['AVAILABLE', 'UNAVAILABLE', 'DO_NOT_DISTURB'] },
+          verificationStatus: { type: 'string' }, searchRadiusKm: { type: 'number' },
+          state: { type: ['string', 'null'] }, district: { type: ['string', 'null'] }, tehsil: { type: ['string', 'null'] }, approxArea: { type: ['string', 'null'] },
+          lastDonationDate: { type: ['string', 'null'], format: 'date' },
+          notifyEmail: { type: 'boolean' }, notifyPush: { type: 'boolean' }, notifySms: { type: 'boolean' },
+          matchingReady: { type: 'boolean', description: 'True only when AVAILABLE, VERIFIED and both matching consents are granted.' },
+          consents: { type: 'array', items: { $ref: '#/components/schemas/DonorConsent' } },
+          createdAt: { type: 'string', format: 'date-time' }, updatedAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      DonorResponse: { type: 'object', required: ['donor'], properties: { donor: { $ref: '#/components/schemas/DonorProfile' } } },
+      DonorAvailabilityRequest: { type: 'object', required: ['availability'], properties: { availability: { type: 'string', enum: ['AVAILABLE', 'UNAVAILABLE', 'DO_NOT_DISTURB'] } } },
+      DonorConsentUpdateRequest: {
+        type: 'object', required: ['type', 'granted'],
+        properties: { type: { type: 'string', enum: ['DATA_PROCESSING', 'LOCATION_SHARING', 'NOTIFICATIONS', 'EMERGENCY_CONTACT'] }, granted: { type: 'boolean' }, version: { type: 'string', minLength: 1, maxLength: 20, description: 'Defaults to the current consent version.' } },
+      },
+      DonorConsentListResponse: { type: 'object', required: ['items'], properties: { items: { type: 'array', items: { $ref: '#/components/schemas/DonorConsent' } } } },
+      DonorConsentUpdateResponse: { type: 'object', required: ['consent', 'donor'], properties: { consent: { $ref: '#/components/schemas/DonorConsent' }, donor: { $ref: '#/components/schemas/DonorProfile' } } },
+      DonorDonation: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' }, status: { type: 'string' }, bloodGroup: { $ref: '#/components/schemas/BloodGroup' }, units: { type: 'integer' },
+          scheduledAt: { type: ['string', 'null'], format: 'date-time' }, donatedAt: { type: ['string', 'null'], format: 'date-time' },
+          deferralReason: { type: ['string', 'null'] }, certificateCode: { type: ['string', 'null'] }, createdAt: { type: 'string', format: 'date-time' },
+          bloodBank: { type: ['object', 'null'], properties: { id: { type: 'string', format: 'uuid' }, name: { type: 'string' } } },
+          hospital: { type: ['object', 'null'], properties: { id: { type: 'string', format: 'uuid' }, name: { type: 'string' } } },
+          component: { type: ['object', 'null'], properties: { code: { type: 'string' }, name: { type: 'string' } } },
+        },
+      },
+      DonorDonationListResponse: { type: 'object', required: ['items'], properties: { items: { type: 'array', items: { $ref: '#/components/schemas/DonorDonation' } } } },
+      DonorCard: {
+        type: 'object',
+        required: ['cardId', 'fullName', 'bloodGroup', 'availability', 'verificationStatus', 'memberSince', 'completedDonations', 'totalUnits', 'matchingReady', 'note'],
+        properties: {
+          cardId: { type: 'string' }, fullName: { type: 'string' }, bloodGroup: { $ref: '#/components/schemas/BloodGroup' },
+          availability: { type: 'string', enum: ['AVAILABLE', 'UNAVAILABLE', 'DO_NOT_DISTURB'] }, verificationStatus: { type: 'string' },
+          state: { type: ['string', 'null'] }, district: { type: ['string', 'null'] }, approxArea: { type: ['string', 'null'] },
+          memberSince: { type: 'string', format: 'date' }, lastDonationDate: { type: ['string', 'null'], format: 'date' },
+          completedDonations: { type: 'integer' }, totalUnits: { type: 'integer' }, matchingReady: { type: 'boolean' },
+          note: { type: 'string', description: 'Coordination card only. Not a government ID and not proof of eligibility.' },
+        },
+      },
+      DonorCardResponse: { type: 'object', required: ['card', 'donor'], properties: { card: { $ref: '#/components/schemas/DonorCard' }, donor: { $ref: '#/components/schemas/DonorProfile' } } },
       ErrorResponse: {
         type: 'object',
         required: ['error'],

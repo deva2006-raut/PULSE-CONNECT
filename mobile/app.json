@@ -1,0 +1,47 @@
+{
+  "expo": {
+    "name": "PULSE CONNECT",
+    "slug": "pulse-connect",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "pulseconnect",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#07161F",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0A2136"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.pulseconnect.mobile"
+    },
+    "android": {
+      "package": "com.pulseconnect.mobile",
+      "adaptiveIcon": {
+        "backgroundColor": "#0A2136",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "edgeToEdgeEnabled": true
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro",
+      "output": "single",
+      "name": "PULSE CONNECT",
+      "shortName": "PULSE",
+      "themeColor": "#0A2136",
+      "backgroundColor": "#07161F"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      "expo-font",
+      "expo-secure-store"
+    ]
+  }
+}

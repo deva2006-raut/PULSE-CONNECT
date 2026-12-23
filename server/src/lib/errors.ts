@@ -8,6 +8,7 @@ export type ErrorCode =
   | 'FORBIDDEN'
   | 'NOT_FOUND'
   | 'CONFLICT'
+  | 'CONSENT_REQUIRED'
   | 'RATE_LIMITED'
   | 'INTERNAL_ERROR'
 

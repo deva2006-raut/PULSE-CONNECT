@@ -12,6 +12,7 @@ import type { AuthRateLimitOptions } from './middleware/rateLimit.ts'
 import { createAdminRouter } from './modules/admin/router.ts'
 import { createAuthRouter } from './modules/auth/router.ts'
 import { createBloodBanksRouter } from './modules/bloodbanks/router.ts'
+import { createDonorsRouter } from './modules/donors/router.ts'
 import { createHospitalsRouter } from './modules/hospitals/router.ts'
 import { createInventoryRouter } from './modules/inventory/router.ts'
 import { createMatchesRouter } from './modules/matches/router.ts'
@@ -75,6 +76,7 @@ export function createApp(options: AppOptions = {}): Express {
   app.use('/api/v1/admin', createAdminRouter({ client }))
   app.use('/api/v1/requests', createRequestsRouter({ client, rateLimit: options.requestRateLimit }))
   app.use('/api/v1/matches', createMatchesRouter({ client }))
+  app.use('/api/v1/donors', createDonorsRouter({ client }))
   app.use('/api/v1/hospitals', createHospitalsRouter({ client }))
   app.use('/api/v1/blood-banks', createBloodBanksRouter({ client }))
   app.use('/api/v1/blood-banks/:bankId/inventory', createInventoryRouter({ client }))

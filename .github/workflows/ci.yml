@@ -21,6 +21,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+      - run: node scripts/build-design-tokens.mjs
+      - run: git diff --exit-code -- src/design/tokens.css mobile/src/theme/tokens.ts
 
   api:
     name: API (schema + typecheck + tests)
@@ -59,3 +61,21 @@ jobs:
       - run: npm run docs:openapi
       - run: git diff --exit-code -- ../docs/openapi.json
       - run: npm test
+
+  mobile:
+    name: Mobile app (typecheck + Expo export)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx expo export --platform web --output-dir .export-check/web
+      - run: npx expo export --platform android --output-dir .export-check/android

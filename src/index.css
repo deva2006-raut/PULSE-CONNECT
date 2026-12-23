@@ -1,2 +1,24 @@
-:root { font-family: 'DM Sans', 'Segoe UI', sans-serif; color: #17222b; background: #f6f8f9; font-synthesis: none; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; --ink: #17222b; --muted: #71808b; --line: #e1e8eb; --panel: #fff; --teal: #0e8b83; --pale-teal: #e8f7f5; --red: #dd5b5b; --orange: #d88939; --blue: #4d86b9; --green: #4e9b72; --shadow: 0 14px 40px rgba(29,48,58,.06) }
-* { box-sizing: border-box } body { margin: 0; min-width: 320px } button, input, textarea, select { font: inherit } button { cursor: pointer } #root { min-height: 100vh }
+:root {
+  font-family: 'DM Sans', 'Segoe UI', sans-serif;
+  color: var(--pc-text);
+  background: var(--pc-background);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  --ink: var(--pc-text);
+  --muted: var(--pc-text-secondary);
+  --line: var(--pc-border);
+  --panel: var(--pc-surface);
+  --teal: var(--pc-primary);
+  --pale-teal: var(--pc-primary-soft);
+  --red: var(--pc-critical);
+  --orange: var(--pc-warning);
+  --blue: var(--pc-info);
+  --green: var(--pc-success);
+  --shadow: var(--pc-shadow-md);
+}
+* { box-sizing: border-box }
+body { margin: 0; min-width: 320px; background: var(--pc-background); color: var(--pc-text); }
+button, input, textarea, select { font: inherit }
+button { cursor: pointer }
+#root { min-height: 100vh }

@@ -153,6 +153,7 @@ row locking pattern. Retries are idempotent through unique keys.
   counts stay unchanged (4 users, 1 request `DEMO-REQ-0001`, 1 hospital, 1 blood bank,
   2 donors, 4 consent records). `InventoryStatus` gains `QUARANTINED`; effective
   `EXPIRED` is computed from `expiryDate` and written by the lazy expiry sweep.
+- Phase 6 also needs no schema migration. Donor self-service reads and writes the existing `Donor`, `ConsentRecord`, `DonationRecord`, `BloodBank`, `Hospital`, `BloodComponent` and `AuditLog` tables. Consent changes add or close `ConsentRecord` rows; revoking a matching consent updates `Donor.availability` to `UNAVAILABLE`. The digital donor card is computed from the donor row and completed `DonationRecord` rows; no card table is added. Seed counts stay unchanged.
 - `APP_MODE=production` seeds reference data only and skips demo data.
 - Do not put real patient or donor data in seed files or tests.
 
@@ -165,7 +166,8 @@ row locking pattern. Retries are idempotent through unique keys.
   `tests/requests.unit.test.ts`, `tests/inventory.unit.test.ts`) and integration tests
   (`tests/integration/database.test.ts`, `tests/integration/auth.test.ts`,
   `tests/integration/sos.test.ts`, `tests/integration/facilities.test.ts`,
-  `tests/integration/inventory.test.ts`, `tests/integration/transfers.test.ts`).
+  `tests/integration/inventory.test.ts`, `tests/integration/transfers.test.ts`,
+  `tests/integration/donors.test.ts`).
   Shared test factories live in `tests/helpers/factories.ts`. Test files run one at a
   time because they share one test schema.
 - CI runs a PostgreSQL 17 service container with the same setup.
