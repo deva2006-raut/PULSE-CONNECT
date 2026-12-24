@@ -71,6 +71,18 @@ describe('not configured provider', () => {
     ).rejects.toBeInstanceOf(ProviderError)
   })
 
+  it('treats a missing API key as NOT_CONFIGURED and makes no HTTP request', async () => {
+    const fetchSpy = vi.fn()
+    const provider = createProvider(
+      { LLM_PROVIDER: 'openai-compatible', LLM_BASE_URL: 'https://llm.example.test/v1', LLM_MODEL: 'model-x' },
+      { fetchImpl: fetchSpy as unknown as typeof fetch },
+    )
+    expect(provider).toBeInstanceOf(NotConfiguredProvider)
+    expect(provider.getStatus()).toMatchObject({ status: 'NOT_CONFIGURED', configured: false })
+    await expect(provider.plan({ messages: [], allowedTools: [] })).rejects.toMatchObject({ code: 'NOT_CONFIGURED' })
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
   it('reports incomplete configuration without exposing values', () => {
     const provider = createProvider({ LLM_PROVIDER: 'openai-compatible', LLM_API_KEY: 'secret-value' })
     const status = provider.getStatus()

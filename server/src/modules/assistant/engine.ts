@@ -137,6 +137,12 @@ const asArray = (value: unknown): Data[] => (Array.isArray(value) ? value.map(as
 const asString = (value: unknown, fallback = ''): string =>
   typeof value === 'string' ? value : typeof value === 'number' ? String(value) : fallback
 const asNumber = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? value : 0)
+const stringList = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? value
+        .map(item => (typeof item === 'string' ? item : asString(asRecord(item).code ?? asRecord(item).role ?? '')))
+        .filter(Boolean)
+    : []
 const yesNo = (value: unknown): string => (value ? 'yes' : 'no')
 
 const TERMINAL_REQUEST_STATUSES = new Set(['CLOSED', 'CANCELLED', 'FULFILLED', 'COMPLETED', 'EXPIRED', 'DELIVERED', 'REJECTED'])
@@ -337,7 +343,7 @@ function renderUserSummary(data: Data): string {
   if (items.length === 0) return 'No user accounts were returned.'
   const lines = [`User account sample (${asNumber(data.sampled) || items.length}${data.hasMore ? ', more records exist' : ''}):`]
   for (const user of items.slice(0, 10)) {
-    lines.push(`- ${asString(user.fullName)} · ${asString(user.status)} · roles: ${asArray(user.roles).map(role => asString(role, typeof role === 'string' ? role : '')).join(', ') || 'none'}`)
+    lines.push(`- ${asString(user.fullName)} · ${asString(user.status)} · roles: ${stringList(user.roles).join(', ') || 'none'}`)
   }
   lines.push('Contact details are not shown. Account changes stay in user management.')
   return lines.join('\n')
@@ -365,12 +371,12 @@ function renderNetworkAvailability(data: Data): string {
 }
 
 function renderProfile(data: Data): string {
-  const roles = asArray(data.roles)
+  const roles = stringList(data.roles)
   return [
     'Account summary:',
     `- Name: ${asString(data.fullName) || 'not recorded'}`,
     `- Status: ${asString(data.status)}`,
-    `- Roles: ${roles.length ? roles.map(role => (typeof role === 'string' ? role : asString(asRecord(role).code ?? asRecord(role).role ?? role))).join(', ') : 'none'}`,
+    `- Roles: ${roles.join(', ') || 'none'}`,
   ].join('\n')
 }
 

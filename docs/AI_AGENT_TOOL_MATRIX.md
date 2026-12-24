@@ -58,7 +58,7 @@ Order of checks (first match wins):
 3. SOS / emergency / blood / pending / incoming / timeline / escalation wording → emergency requests list (intent `pending_requests` for pending/open/active wording).
 4. Donor offers/matches/invitations → donor offers; donor profile/availability/consents/blood group/status → donor profile.
 5. Inventory/stock/alerts/expiry/threshold/reservations → blood bank alerts (low/alert/shortage/expiry wording) or inventory summary.
-6. Verification queue/facilities waiting/pending facilities/user accounts → admin verifications or user summary.
+6. Verification queue / pending (facility) verifications / facility verifications / facilities waiting / pending facilities / facility verification status / user accounts / user summary → admin verifications or user summary. (Fixed in the 2026-12-24 verification pass: "Show pending facility verifications." previously fell through to the general fallback.)
 7. Network/aggregate/verified facilities/overall availability/data gaps → network availability.
 8. Hospital/clinic wording → hospital dashboard (dashboard/our hospital/incoming wording) or verified hospital directory.
 9. Transfers → network `get_my_transfers`.
@@ -89,3 +89,16 @@ Write intents are checked **before** routing and return guidance only:
 | ADMIN (all 20 permissions) | all seven agents | Can still only read; no approval or account changes through PULSE AI. |
 
 The authoritative permission list is in the database seed (`server/src/db/seed.ts`); the router/agent checks above were verified by unit tests with synthetic actors.
+
+## 5. Verification status (2026-12-24 stabilization pass)
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Agents A–G registry, permissions, deterministic router and templates | Implemented and tested | `assistant.engine.test.ts` (45 tests), including the exact operational questions for patient, donor, hospital staff, blood bank staff and administrator |
+| 13 read-only tools: allowlist, permission, strict input schema, timeout, redaction, safe errors | Implemented and tested | `assistant.tools.test.ts` (10 tests), including donor cross-target input rejection and no write-named tools |
+| Role and ownership denials | Implemented and tested | Patient/donor denied admin and inventory data with no tool execution; service 403/404 mapped to safe replies; cross-user conversation isolation |
+| Message ordering and ownership in the Prisma store | Implemented and tested with a fake Prisma client; live DB **blocked by environment** | `assistant.conversations.test.ts` (5 tests); no PostgreSQL/Docker/psql available to apply the migration or run real queries |
+| Tool handlers against real services and database | Implemented but runtime-unverified / **Blocked by environment** | No PostgreSQL or Docker; full API suite stops at test DB setup |
+| Admin question "Show pending facility verifications." | Fixed and tested | Router patterns updated in `agents.ts`; regression test added |
+| Role lists in admin user summary and account summary | Fixed and tested | `stringList` helper in `engine.ts`; regression tests assert roles display and contact details stay hidden |
+| Voice and write actions | Planned (not in Milestone D) | No speech code, no write tools; write intents return navigation guidance only |

@@ -79,7 +79,24 @@ When the guard blocks a model answer: `policyAdjusted: true`, provider status `D
 - Separate `ai-service/` FastAPI process and `AI_SERVICE_TOKEN` internal auth — deferred; the assistant runs inside the existing authenticated API.
 - Formal penetration test, SAST/dependency/secret scanning, and clinical sign-off of rule wording — not done. Treat this document as engineering controls, not a substitute for professional security or clinical review.
 
-## 5. Verification status
+## 5. Verification status (updated 2026-12-24 stabilization pass)
 
-- Automated: `server/npm run test:unit` → 5 files, 74 tests passed (safety, provider, tools, engine, HTTP router) using synthetic fixtures and no database. Server typecheck/build pass. OpenAPI regenerated (`docs/openapi.json`).
-- Not verified: live PostgreSQL integration run (PostgreSQL and Docker unavailable locally), live LLM provider call (no credentials; provider NOT_CONFIGURED), browser flow (API cannot start without PostgreSQL), Android device/emulator run (no SDK/adb/device). Web build/lint and mobile typecheck/expo-doctor/Android export pass, but those do not replace runtime evidence.
+| Control / item | Status | Evidence |
+| --- | --- | --- |
+| Bearer auth, 401 on all assistant routes | Implemented and tested | HTTP router tests |
+| Conversation ownership and hard delete | Implemented and tested | Cross-user HTTP isolation test; fake-client store ownership/delete tests; in-memory store isolation test |
+| Role and permission enforcement | Implemented and tested | Engine tests deny patient/donor admin and inventory data without tool execution; tool permission tests |
+| Tool allowlist and strict input schemas | Implemented and tested | Tool catalogue tests (13 read-only tools, no write tools); donor extra-field input rejected as `INVALID_TOOL_INPUT` |
+| Prompt injection and secret-request refusal | Implemented and tested | Safety unit tests; engine injection wrap test; HTTP test audits `injectionDetected` and `safetyBlocked` without logging message content; provider is never called for refused requests |
+| Sensitive output redaction | Implemented and tested | Tool output redaction tests (keys, emails, phones, tokens); admin summary/role regression test keeps contact details hidden |
+| Rate limiting | Implemented and tested | HTTP 429 test with separate per-user buckets |
+| Provider error handling and secret protection | Implemented and tested (fake fetch only); **Provider not configured** | 10 provider tests incl. missing API key → NOT_CONFIGURED with zero HTTP requests, invalid output, HTTP/network/timeout errors, degraded status without key leakage |
+| Audit without message content | Implemented and tested | Unit and HTTP audit tests, including secret refusal and injection metadata |
+| Service ownership/facility scope failures | Implemented and tested at the boundary | Engine maps AppError 403/404 to safe fixed replies with no record data; service scope enforcement itself was not re-run against a live database |
+| Live PostgreSQL integration, browser flows | **Blocked by environment** | No local PostgreSQL service, Docker engine or psql; full API suite stops at test DB setup; API cannot start for browser testing |
+| Android runtime | **Blocked by environment** | No Android SDK, adb, emulator or device; export/typecheck/Expo Doctor pass but are not device evidence |
+| Voice, write tools, later-milestone safety features | Planned | Not added in Milestone D verification pass |
+
+- Automated: `server/npm run test:unit` → 6 files, **91 tests passed** (safety 9, provider 10, tools 10, engine 45, HTTP router 12, conversations 5) using synthetic fixtures and no database. Server typecheck/build, web build/lint, mobile typecheck/Expo Doctor 20/20/Android export pass. OpenAPI regenerated with no diff (`docs/openapi.json`).
+- Not verified: live PostgreSQL migration apply/status/drift and full integration suite (no PostgreSQL service/Docker/psql), live LLM provider call (no credentials; `NOT_CONFIGURED`), browser flow (API cannot start without PostgreSQL), Android device/emulator run (no SDK/adb/device). Build and export results do not replace runtime evidence.
+- Defects fixed in this pass: admin phrase "Show pending facility verifications." now routes to the Administrative agent (and non-admin roles get permission denied); user/profile role lists render correctly; conversation message timestamps are explicit and increasing with an `id` tie-break. Security impact: none of these exposed data, but the admin routing fix closes a gap where a non-admin asking for verification data received a generic fallback instead of an explicit permission denial, and the ordering fix prevents history from returning assistant text before the user question.

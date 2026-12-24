@@ -151,6 +151,15 @@ describe('default tool catalogue', () => {
     expect(codes).toEqual(['A', 'B', 'C', 'D', 'E', 'F', 'G'])
   })
 
+  it('rejects extra input fields that try to target another donor', async () => {
+    const donor: AssistantActor = { userId: 'donor-a', roles: ['DONOR'], permissions: ['donors.manage.self', 'matches.respond'] }
+    const otherDonorId = '00000000-0000-4000-8000-000000000999'
+    const profile = await registry.execute('get_my_donor_profile', donor, { donorId: otherDonorId })
+    expect(profile).toMatchObject({ ok: false, error: { code: 'INVALID_TOOL_INPUT' } })
+    const matches = await registry.execute('get_my_donor_matches', donor, { donorId: otherDonorId })
+    expect(matches).toMatchObject({ ok: false, error: { code: 'INVALID_TOOL_INPUT' } })
+  })
+
   it('enforces permissions per tool and per agent', () => {
     const donor: AssistantActor = { userId: 'u', roles: ['DONOR'], permissions: ['requests.create', 'matches.respond', 'donors.manage.self'] }
     expect(availableToolNames(metadata, donor)).not.toContain('get_my_blood_bank_inventory')

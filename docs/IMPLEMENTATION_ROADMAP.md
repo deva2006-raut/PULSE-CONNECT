@@ -23,7 +23,7 @@ Related: [`MASTER_PRODUCT_VISION.md`](MASTER_PRODUCT_VISION.md), [`ADVANCED_FEAT
 | A | Audit, architecture and design system | **In progress — these documents** | Phases 1–6 | Audit + 5 docs + design-system gap review |
 | B | Complete web API integration and UI verification | **Implemented** (Playwright deferred to J) | A | Modular live web app, remove `@ts-nocheck`, browser-verified flows |
 | C | Android foundation and core user journeys | **Milestone C mobile increment implemented (build-verified); device run and push blocked** | A | Full mobile parity, Android test evidence, deep links, AI entry |
-| D | PULSE AI conversation engine and secure tools | **Milestone D implemented on `development` (provider NOT_CONFIGURED; browser/device run blocked)** | B/C (at least one client), A | Assistant module in the Node API + read-only tools + conversation history + optional provider adapter; no separate Python service |
+| D | PULSE AI conversation engine and secure tools | **Milestone D implemented and verified (91 DB-free tests); browser/DB/device runtime blocked by environment; provider NOT_CONFIGURED** | B/C (at least one client), A | Assistant module in the Node API + read-only tools + conversation history + optional provider adapter; no separate Python service |
 | E | Voice and multilingual interaction | Planned | D | STT/TTS adapters, voice UX, multilingual tests |
 | F | Real-time notifications and background jobs | Planned | D (notifications can start earlier), API | Redis/BullMQ worker, Socket.IO, outbox delivery, timeout jobs |
 | G | Network Intelligence and Command Center | Planned | F (for live alerts), D (for AI summaries) | Network analytics/reports, admin command centre |
@@ -128,7 +128,9 @@ Exit criteria: native run evidence on an emulator/device; manual test list for e
 
 **Goal:** a real, grounded text assistant with conversation history and permission-safe tools.
 
-Status: **Milestone D implemented on `development`; provider NOT_CONFIGURED by default; UI build-verified only** (see [`PULSE_AI_ARCHITECTURE.md`](PULSE_AI_ARCHITECTURE.md), [`AI_AGENT_TOOL_MATRIX.md`](AI_AGENT_TOOL_MATRIX.md), [`AI_SECURITY_AND_SAFETY.md`](AI_SECURITY_AND_SAFETY.md)).
+Status: **Milestone D implemented on `development`; verification and stabilization pass completed on 2026-12-24** (see [`PULSE_AI_ARCHITECTURE.md`](PULSE_AI_ARCHITECTURE.md), [`AI_AGENT_TOOL_MATRIX.md`](AI_AGENT_TOOL_MATRIX.md), [`AI_SECURITY_AND_SAFETY.md`](AI_SECURITY_AND_SAFETY.md)).
+
+Verification pass outcome: 91 DB-free assistant/store tests pass (up from 74; 2 defects fixed: admin "pending facility verifications" routing and role-list rendering; message ordering hardened with explicit timestamps + id tie-break). Server typecheck/build, web build/lint, mobile typecheck, Expo Doctor 20/20 and Android export pass. **Blocked by environment:** no local PostgreSQL service, Docker engine or `psql`, so migration apply/status/drift, full API integration tests and browser flows could not run; no Android SDK, adb, emulator or device, so Android runtime verification could not run. **Provider not configured:** `NOT_CONFIGURED` remains; no key, account or paid service was added. Web and Android assistant UIs are **implemented but runtime-unverified**.
 
 Prerequisites: B or C client, A architecture.
 
@@ -145,20 +147,20 @@ Work items delivered:
 7. [x] Tool registry with 13 read-only tools mapped to existing services; permission, strict input schema, timeout, ownership/scope via services, output redaction, safe errors and metadata-only audit (`AI_TOOL_CALLED`). No write tools.
 8. [x] Output policy check, emergency guidance, source/as-of footer, provider status label and `synthetic` flag (always false for real replies).
 9. [x] Web chat UI (`src/features/assistant/AssistantLive.tsx`) and Android chat screen (`mobile/src/features/assistant/AssistantScreen.tsx`, route `/app/assistant`, home entry card): conversation list/new/delete, message thread, agent/provider/tool/source badges, loading/error/empty states, starter prompts, role-aware prompts, suggested-action navigation, delete history, offline-safe mobile sends.
-10. [x] Safety and grounding tests (`server/npm run test:unit`, DB-free): 74 tests across safety, provider, tools, engine and HTTP router — permission matrix, cross-user isolation, tool-only facts, refusal list, clinical safety, injection, redaction, tool timeout, provider errors, rate limit, write refusal, audit-without-content, multilingual. Synthetic fixtures only.
+10. [x] Safety and grounding tests (`server/npm run test:unit`, DB-free): **91 tests across safety, conversations store, provider, tools, engine and HTTP router** — permission matrix, cross-user isolation, tool-only facts, refusal list, clinical safety, injection, redaction, tool timeout, provider errors, rate limit, write refusal, audit-without-content, multilingual, exact operational questions and store ordering. Synthetic fixtures only.
 11. [x] OpenAPI updated to 0.6.0 (`docs/openapi.json`); architecture, agent/tool matrix, security/safety, feature matrix and README updated.
 
 Remaining / blocked in D:
 
-1. [ ] Live PostgreSQL integration run and browser flow of the assistant: **blocked** — PostgreSQL at 127.0.0.1:5432 is down and Docker is unavailable on this machine.
-2. [ ] Real LLM provider verification: **not done** — no credentials and no paid account allowed; provider stays `NOT_CONFIGURED`.
-3. [ ] Android device/emulator run of the assistant screen: **blocked** — no Android SDK/adb/emulator/device; typecheck, Expo Doctor 20/20 and Android export pass only.
+1. [ ] Live PostgreSQL migration apply/status/drift, existing API integration suites and browser flow of the assistant: **blocked by environment** — no local PostgreSQL service or Windows service exists, 127.0.0.1:5432 refuses connections, Docker engine is unavailable and `psql` is missing. The full `npm test` stops at `globalSetup`. No reset/drop was attempted.
+2. [ ] Real LLM provider verification: **not done (provider not configured)** — no credentials and no paid account allowed; provider stays `NOT_CONFIGURED`.
+3. [ ] Android device/emulator run of the assistant screen: **blocked by environment** — no Android SDK, adb, emulator or device; typecheck, Expo Doctor 20/20 and Android export pass only and are not device evidence.
 4. [ ] Write tools and write-confirmation cards: **explicitly out of D**. Data-changing intents return navigation guidance only.
 5. [ ] Voice/STT/TTS and full translation review: **Milestone E**.
 
 No write tools in D. Data-changing intents return navigation or "use the request form" guidance.  
 External dependencies: none required; optional LLM provider key needs user approval (not configured).  
-Exit criteria status: API unit/HTTP tests pass (74/74); DB-backed integration tests and browser/device evidence are blocked by local infrastructure; unauthorized users are refused; no AI service DB access; docs/OpenAPI updated.
+Exit criteria status: API DB-free unit/HTTP/store tests pass (91/91); DB-backed integration tests and browser/device evidence are blocked by local infrastructure; unauthorized users are refused; no AI service DB access; docs/OpenAPI updated.
 
 ## 7. Milestone E — Voice and multilingual interaction
 

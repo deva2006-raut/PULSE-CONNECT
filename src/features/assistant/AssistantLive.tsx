@@ -458,7 +458,6 @@ export default function AssistantLive({ user, onNavigate }: { user: UserPublic; 
                       ))}
                     </div>
                   ) : null}
-                  {message.role === 'USER' ? null : null}
                 </div>
               )
             })}

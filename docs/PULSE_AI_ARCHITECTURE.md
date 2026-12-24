@@ -5,13 +5,13 @@ Milestone: D — PULSE AI conversation engine and secure tool integration
 Branch: `development`  
 Related: [`AI_AGENT_TOOL_MATRIX.md`](AI_AGENT_TOOL_MATRIX.md), [`AI_SECURITY_AND_SAFETY.md`](AI_SECURITY_AND_SAFETY.md), [`AI_SYSTEM_ARCHITECTURE.md`](AI_SYSTEM_ARCHITECTURE.md) (Milestone A design), [`FEATURE_STATUS_MATRIX.md`](FEATURE_STATUS_MATRIX.md), [`IMPLEMENTATION_ROADMAP.md`](IMPLEMENTATION_ROADMAP.md)
 
-Status labels used in this document:
+Status labels used in this document (verification pass 2026-12-24):
 
-- **Implemented:** real code exists on `development`.
-- **Tested (unit, DB-free):** covered by `npm run test:unit` in `server/` without PostgreSQL.
-- **Provider NOT_CONFIGURED:** default runtime state. No LLM is called and every reply is labelled deterministic.
-- **Build-verified only:** compiles and exports, but no browser or device run was possible in this environment.
-- **Planned / not in D:** Milestone E or later (voice, STT, TTS, write tools, predictive analytics, TrustGuard queue, Digital Twin, Resource Router, Document Intelligence, Community Connect, push delivery).
+- **Implemented and tested:** real code exists on `development` and is covered by passing DB-free tests (`server/npm run test:unit`).
+- **Implemented but runtime-unverified:** code compiles/builds; the browser, device or database runtime path was not executed in this environment.
+- **Blocked by environment:** cannot be verified here (PostgreSQL and Docker missing for DB/API/browser flows; no Android SDK, adb, emulator or device for device runs).
+- **Provider not configured:** default runtime state (`NOT_CONFIGURED`). No LLM is called and every reply is labelled deterministic. The optional adapter is tested only with a fake `fetch`.
+- **Planned:** Milestone E or later (voice, STT, TTS, write tools, predictive analytics, TrustGuard queue, Digital Twin, Resource Router, Document Intelligence, Community Connect, push delivery).
 
 ## 1. What was built
 
@@ -85,7 +85,9 @@ Migration: `server/prisma/migrations/20261223120000_add_ai_conversations/migrati
 - `AiConversation`: `id` (uuid v7), `userId` → `User` (cascade), `workspace`, `title` (default `New conversation`, varchar 120), `language` (default `en`), `createdAt`, `updatedAt`, `deletedAt`. Indexes: `[userId, updatedAt]`, `[userId, deletedAt]`.
 - `AiMessage`: `id`, `conversationId` → `AiConversation` (cascade), `role`, `content`, `language`, `agent`, `providerStatus`, `generatedBy`, `modelVersion`, `toolSummary` (JSON), `dataSources` (JSON), `suggestedActions` (JSON), `synthetic` (boolean, default false), `createdAt`. Index: `[conversationId, createdAt]`.
 
-Operations: list returns the caller's non-deleted conversations with last-message preview and count; get returns the conversation plus its most recent messages in chronological order; delete hard-deletes the caller's own conversation and cascades messages; append exchange inserts both messages and updates title/language/updatedAt in one transaction.
+Operations: list returns the caller's non-deleted conversations with last-message preview and count; get returns the conversation plus its most recent messages in chronological order; delete hard-deletes the caller's own conversation and cascades messages; append exchange inserts both messages and updates title/language/updatedAt in one transaction. To keep user/assistant order stable when PostgreSQL evaluates `CURRENT_TIMESTAMP` once per transaction, `appendExchange` writes explicit increasing timestamps (user, then assistant +1 ms) and list/get order by `createdAt` then `id`.
+
+Migration verification status: schema, migration SQL, indexes, foreign keys and cascade rules were reviewed statically and Prisma validate/generate pass. Applying the migration, `prisma migrate status`, drift checks and live cascade checks are **blocked by environment** because there is no local PostgreSQL service, no Docker engine and no `psql`. No database reset or table drop was attempted.
 
 ## 4. API endpoints
 
@@ -128,23 +130,45 @@ Not implemented in D: regenerate, streaming, feedback, rename, export, voice/tra
 
 ## 7. Testing
 
-Run in `server/`: `npm run test:unit` (uses `vitest.unit.config.ts`, no database, no globalSetup). Result in Milestone D: **74 tests passed across 5 files**:
+Run in `server/`: `npm run test:unit` (uses `vitest.unit.config.ts`, no database, no globalSetup). Result in the Milestone D verification pass (2026-12-24): **91 tests passed across 6 files**:
 
 - `tests/assistant.safety.test.ts` (9): language detection, clinical categories, injection/secret detection, redaction, sanitising, output guard.
-- `tests/assistant.provider.test.ts` (9): config resolver, NOT_CONFIGURED provider, fake-fetch success, invalid output, HTTP/network/timeout errors, degraded status with no secret leakage.
-- `tests/assistant.tools.test.ts` (9): unknown tool, permission denial, strict schema, redaction, timeout, AppError mapping, default catalogue read-only/permission invariants, 13 tools, agent allowlists.
-- `tests/assistant.engine.test.ts` (36): status, NOT_CONFIGURED deterministic answers, free-form fallback, all seven agents, role/permission enforcement, clinical safety, injection, write refusal, Hindi/Marathi, explicit and history language, provider success, disallowed-tool plan rejection, partial plan filtering, output policy block, plan/compose failure fallback, no provider call for blocked/refused requests, audit without content, safe trace.
-- `tests/assistant.http.test.ts` (11): 401, status, conversation CRUD, derived redacted title, cross-user isolation (list/get/message/delete), validation, 429 per-user rate limiting, write-intent guidance, permission denial, clinical safety, multilingual reply through HTTP, audit entries without content.
+- `tests/assistant.provider.test.ts` (10): config resolver, NOT_CONFIGURED provider, missing-API-key no-request behaviour, fake-fetch success, invalid output, HTTP/network/timeout errors, degraded status with no secret leakage.
+- `tests/assistant.tools.test.ts` (10): unknown tool, permission denial, strict schema, redaction, timeout, AppError mapping, donor cross-target input rejection, default catalogue read-only/permission invariants, 13 tools, agent allowlists.
+- `tests/assistant.engine.test.ts` (45): status, NOT_CONFIGURED deterministic answers, free-form fallback, all seven agents, exact operational questions (patient, donor, hospital staff, blood bank staff, administrator), role/permission enforcement, patient/donor denial of admin and inventory data, safe 403/404 handling, clinical safety, injection, write refusal, Hindi/Marathi, explicit and history language, provider success, disallowed-tool plan rejection, partial plan filtering, output policy block, plan/compose failure fallback, no provider call for blocked/refused requests, account/user role rendering, audit without content, safe trace.
+- `tests/assistant.http.test.ts` (12): 401, status, conversation CRUD, derived redacted title, cross-user isolation (list/get/message/delete), validation, 429 per-user rate limiting, write-intent guidance, permission denial, clinical safety, secret refusal + injection audit flags through HTTP, multilingual reply through HTTP, audit entries without content.
+- `tests/assistant.conversations.test.ts` (5): Prisma store contract with a fake client (owner-scoped queries, increasing message timestamps in one transaction, ordering tie-break, hard delete, redaction before storage) plus in-memory store isolation/order tests.
 
-Existing PostgreSQL integration suite (`npm test`) was **not run** in this environment because PostgreSQL at 127.0.0.1:5432 is down and Docker is unavailable. Router HTTP tests use an in-memory store and injected auth; Prisma conversation queries were validated by Prisma Client generation and typecheck, not by a live database test.
+The existing PostgreSQL integration suite (`npm test`) is **blocked by environment** and was not run: no local PostgreSQL service exists, the port 127.0.0.1:5432 refuses connections, no Docker engine is running and `psql` is missing. The suite stops at `globalSetup` with "Could not prepare the test database". So existing auth, RBAC, SOS, donor matching, hospital/blood bank, inventory and transfer integration suites were not re-run locally; no regression result is claimed for them. Browser flows and real Prisma conversation queries are also **implemented but runtime-unverified** for the same reason. Router HTTP tests use an in-memory store and injected auth.
 
 ## 8. Gaps and next steps
 
-- No LLM provider is configured; real provider behaviour is unverified. Requires user approval and credentials.
-- No write tools or write-confirmation cards. Write intents return navigation guidance only.
-- No voice/STT/TTS endpoints or UI; Milestone E.
-- No separate `ai-service/` Python service; deferred and justified in section 1.
-- Multilingual coverage is partial (data headings stay English; Hindi/Marathi need review).
-- No streaming, regenerate, rename, feedback or export.
-- No browser or Android-device verification of the new assistant UI (build-verified only).
-- No database-backed assistant integration tests yet (blocked by local PostgreSQL).
+- **Provider not configured:** no LLM provider is configured; real provider behaviour is **implemented but runtime-unverified**. Requires user approval and credentials.
+- **Planned:** no write tools or write-confirmation cards. Write intents return navigation guidance only.
+- **Planned:** no voice/STT/TTS endpoints or UI; Milestone E.
+- **Planned / deferred:** no separate `ai-service/` Python service; justified in section 1.
+- **Implemented, partial:** multilingual coverage is partial (data headings stay English; Hindi/Marathi need review).
+- **Planned:** no streaming, regenerate, rename, feedback or export.
+- **Implemented but runtime-unverified:** web and Android assistant UIs compile, build, lint, pass Expo Doctor and export, but were not viewed in a browser or on a device.
+- **Blocked by environment:** no PostgreSQL/Docker, so database-backed API integration tests, migration apply/status/drift checks and browser flows could not run. No Android SDK, adb, emulator or device exists, so Android runtime testing could not run.
+
+## 9. Verification and stabilization pass (2026-12-24)
+
+| Area | Status | Evidence |
+| --- | --- | --- |
+| Repository preflight | Verified | Branch `development`; HEAD `21cb6a0`; Milestone C `aa34905` present; clean tree at start; `main` and `origin/main` = `10474d9`. |
+| Migration and schema review | Implemented, statically verified; DB apply **blocked by environment** | Migration SQL matches schema; Prisma validate/generate pass; no PostgreSQL/Docker/psql available. |
+| Assistant + store tests | Implemented and tested | 91/91 passed across 6 files (`npm run test:unit`). |
+| Server typecheck/build | Implemented and tested | `npm run typecheck`, `npm run build` pass. |
+| Existing full API integration suite | **Blocked by environment** | Stopped at `globalSetup`: could not prepare test database. Not re-run. |
+| Web browser flows | **Blocked by environment** | API cannot start without PostgreSQL; no authenticated browser run. Web build and lint pass (0 errors, 40 warnings). |
+| Android runtime | **Blocked by environment** | No Android SDK, adb, emulator or device. Typecheck, Expo Doctor 20/20 and Android export pass; export is not device testing. |
+| Provider | **Provider not configured** | Status remains `NOT_CONFIGURED`; no account, key or paid service added. |
+
+Defects reproduced and fixed in this pass:
+
+1. **Admin question routing:** "Show pending facility verifications." fell through to the general fallback instead of the Administrative agent (and a patient asking the same question got the fallback instead of a permission denial). Fixed in `agents.ts` routing patterns (`pending (facility )?verifications?`, `facility verifications?`, `facility verification status`; removed the broad `verification status` trigger). Regression tests cover the exact admin question and patient/donor permission denials.
+2. **Role list rendering:** string arrays (user roles and profile roles) were passed through an object-only helper, so admin user summaries and account summaries showed `roles: none`. Fixed with a `stringList` helper in `engine.ts`; regression tests assert `roles: ADMIN` and `Roles: DONOR` while contact details stay hidden.
+3. **Message ordering hardening:** PostgreSQL evaluates `CURRENT_TIMESTAMP` once per transaction, so the user and assistant messages inserted in one transaction could share a timestamp and return in an unstable order. `conversations.ts` now writes explicit increasing timestamps and adds an `id` tie-break to message ordering; a fake-client store contract test covers this.
+
+Minor cleanup: removed one dead no-op expression in `AssistantLive.tsx`. No new features, agents, tools, voice or paid services were added.

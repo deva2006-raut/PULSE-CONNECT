@@ -138,7 +138,7 @@ export function createPrismaConversationStore(client: PrismaClient): Conversatio
         orderBy: { updatedAt: 'desc' },
         take: limit,
         include: {
-          messages: { orderBy: { createdAt: 'desc' }, take: 1, select: { content: true } },
+          messages: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, select: { content: true } },
           _count: { select: { messages: true } },
         },
       })
@@ -166,7 +166,7 @@ export function createPrismaConversationStore(client: PrismaClient): Conversatio
       const conversation = await client.aiConversation.findFirst({
         where: { id: conversationId, userId, deletedAt: null },
         include: {
-          messages: { orderBy: { createdAt: 'desc' }, take: historyLimit },
+          messages: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: historyLimit },
           _count: { select: { messages: true } },
         },
       })
@@ -192,12 +192,18 @@ export function createPrismaConversationStore(client: PrismaClient): Conversatio
         })
         if (!conversation) throw notFound('Conversation not found')
 
+        // Explicit, increasing timestamps keep user/assistant order stable even when a
+        // database evaluates CURRENT_TIMESTAMP once per transaction (PostgreSQL now()).
+        const userAt = new Date()
+        const assistantAt = new Date(userAt.getTime() + 1)
+
         const userMessage = await tx.aiMessage.create({
           data: {
             conversationId: conversation.id,
             role: 'USER',
             content: safeUserContent,
             language: input.reply.language,
+            createdAt: userAt,
           },
         })
         const assistantMessage = await tx.aiMessage.create({
@@ -214,12 +220,13 @@ export function createPrismaConversationStore(client: PrismaClient): Conversatio
             dataSources: jsonValue(input.reply.dataSources),
             suggestedActions: jsonValue(input.reply.suggestedActions),
             synthetic: input.reply.synthetic,
+            createdAt: assistantAt,
           },
         })
         const title = conversation.title === DEFAULT_TITLE ? deriveTitle(safeUserContent) : conversation.title
         await tx.aiConversation.update({
           where: { id: conversation.id },
-          data: { title, language: input.reply.language, updatedAt: new Date() },
+          data: { title, language: input.reply.language, updatedAt: assistantAt },
         })
         return { userMessage: toStoredMessage(userMessage), assistantMessage: toStoredMessage(assistantMessage) }
       })

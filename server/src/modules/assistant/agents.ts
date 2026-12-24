@@ -242,7 +242,7 @@ export function routeMessage(
   }
 
   // 6. Administration: verification queue and user summaries.
-  if (/\b(verification queue|pending verifications?|facilities waiting|waiting for verification|pending facilities|verify facilities|verification status|user summary|authorized user|user accounts?|suspended accounts?|accounts? by role|list users|platform users)\b|(सत्यापन|व्हेरिफिकेशन|वापरकर्ते|खाती)/iu.test(lower)) {
+  if (/\b(verification queue|pending (facility )?verifications?|facility verifications?|facilities waiting|waiting for verification|pending facilities|verify facilities|facility verification status|user summary|authorized users?|user accounts?|suspended accounts?|accounts? by role|list users|platform users)\b|(सत्यापन|व्हेरिफिकेशन|वापरकर्ते|खाती)/iu.test(lower)) {
     if (/\b(verify|verification|facility|facilities|hospital|blood bank)\b|(सत्यापन|व्हेरिफिकेशन|रुग्णालय|रक्तपेढी)/iu.test(lower)) {
       return finish('admin', 'pending_verifications', pickTool('admin', 'get_pending_facility_verifications', { kind: 'ALL', limit: 20 }, allowed), 0.9)
     }
