@@ -31,7 +31,8 @@ Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md). Costs: [`docs/COSTS.md`](docs/COS
 Design system: [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md). Phase 6 screenshots: [`docs/screenshots/phase6/`](docs/screenshots/phase6/).
 Advanced expansion (Milestone A): [`docs/MASTER_PRODUCT_VISION.md`](docs/MASTER_PRODUCT_VISION.md), [`docs/ADVANCED_FEATURES_ARCHITECTURE.md`](docs/ADVANCED_FEATURES_ARCHITECTURE.md), [`docs/AI_SYSTEM_ARCHITECTURE.md`](docs/AI_SYSTEM_ARCHITECTURE.md), [`docs/IMPLEMENTATION_ROADMAP.md`](docs/IMPLEMENTATION_ROADMAP.md), [`docs/FEATURE_STATUS_MATRIX.md`](docs/FEATURE_STATUS_MATRIX.md).  
 Milestone B web integration: [`docs/WEB_INTEGRATION_MATRIX.md`](docs/WEB_INTEGRATION_MATRIX.md).  
-Milestone C Android integration: [`docs/ANDROID_INTEGRATION_MATRIX.md`](docs/ANDROID_INTEGRATION_MATRIX.md).
+Milestone C Android integration: [`docs/ANDROID_INTEGRATION_MATRIX.md`](docs/ANDROID_INTEGRATION_MATRIX.md).  
+Milestone D PULSE AI: [`docs/PULSE_AI_ARCHITECTURE.md`](docs/PULSE_AI_ARCHITECTURE.md), [`docs/AI_AGENT_TOOL_MATRIX.md`](docs/AI_AGENT_TOOL_MATRIX.md), [`docs/AI_SECURITY_AND_SAFETY.md`](docs/AI_SECURITY_AND_SAFETY.md).
 
 ## Tech stack
 
@@ -61,7 +62,7 @@ npm run design:tokens  # regenerate CSS + mobile tokens from design/tokens.json
 
 ## Run the mobile app
 
-Milestone C adds account profile editing and active-session management, a pending-verification screen, hospital/blood-bank facility profile and staff management, admin user/role/status management, a hard 20-second API timeout, single-flight token refresh, session-expiry handling and honest offline/stale-data states. Push notifications are not enabled: the app shows `Not configured` and the exact backend gap (see [`docs/ANDROID_INTEGRATION_MATRIX.md`](docs/ANDROID_INTEGRATION_MATRIX.md)). No Android emulator/device run has been done.
+Milestone C adds account profile editing and active-session management, a pending-verification screen, hospital/blood-bank facility profile and staff management, admin user/role/status management, a hard 20-second API timeout, single-flight token refresh, session-expiry handling and honest offline/stale-data states. Push notifications are not enabled: the app shows `Not configured` and the exact backend gap (see [`docs/ANDROID_INTEGRATION_MATRIX.md`](docs/ANDROID_INTEGRATION_MATRIX.md)). No Android emulator/device run has been done. Milestone D adds the PULSE AI text assistant: an entry card on the Home screen opens `/app/assistant` for a grounded, read-only chat with conversation history, starter prompts and suggested navigation. It is build-verified only and uses no write tools or voice.
 
 Prerequisites: Node.js 22+, npm, the API running locally. For a real Android device or emulator, install Android Studio / Expo Go separately.
 

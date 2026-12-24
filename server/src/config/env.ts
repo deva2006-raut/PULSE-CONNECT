@@ -49,6 +49,17 @@ const envSchema = z.object({
   ).optional(),
   // Per-user SOS creation limit. Defaults to 5 per hour as in docs/SECURITY.md.
   SOS_CREATE_LIMIT_PER_HOUR: optional(z.coerce.number().int().min(1).max(1000).default(5)),
+  // Phase 7 / Milestone D: optional external LLM provider. Empty means NOT_CONFIGURED.
+  // Supported provider value: `openai-compatible` (requires LLM_BASE_URL, LLM_MODEL and a key).
+  LLM_PROVIDER: optional(z.string().trim().min(1).max(60).optional()),
+  LLM_BASE_URL: optional(z.string().trim().min(1).max(500).optional()),
+  LLM_MODEL: optional(z.string().trim().min(1).max(120).optional()),
+  LLM_PROVIDER_API_KEY: optional(z.string().trim().min(1).max(500).optional()),
+  LLM_API_KEY: optional(z.string().trim().min(1).max(500).optional()),
+  LLM_TIMEOUT_MS: optional(z.coerce.number().int().min(1000).max(60000).default(15000)),
+  AI_RATE_LIMIT_PER_HOUR: optional(z.coerce.number().int().min(1).max(1000).default(30)),
+  AI_TOOL_TIMEOUT_MS: optional(z.coerce.number().int().min(500).max(30000).default(5000)),
+  AI_CONTEXT_MESSAGES: optional(z.coerce.number().int().min(2).max(40).default(10)),
 })
 
 const parsed = envSchema.safeParse(process.env)

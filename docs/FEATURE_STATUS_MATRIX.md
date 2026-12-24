@@ -1,8 +1,8 @@
 # PULSE CONNECT — Feature Status Matrix
 
 Audit date: 2026-12-23  
-Baseline: `development` at `5daf15b` (Phase 6); web rows updated after Milestone B; mobile rows updated after Milestone C (2026-12-23)  
-Scope: status verified from the repository code, tests, OpenAPI file, mobile source and documentation. No status is taken from a previous report without a code check. Milestone B details: [`WEB_INTEGRATION_MATRIX.md`](WEB_INTEGRATION_MATRIX.md). Milestone C details: [`ANDROID_INTEGRATION_MATRIX.md`](ANDROID_INTEGRATION_MATRIX.md).
+Baseline: `development` at `5daf15b` (Phase 6); web rows updated after Milestone B; mobile rows updated after Milestone C (2026-12-23); assistant rows added after Milestone D (2026-12-24)  
+Scope: status verified from the repository code, tests, OpenAPI file, mobile source and documentation. No status is taken from a previous report without a code check. Milestone B details: [`WEB_INTEGRATION_MATRIX.md`](WEB_INTEGRATION_MATRIX.md). Milestone C details: [`ANDROID_INTEGRATION_MATRIX.md`](ANDROID_INTEGRATION_MATRIX.md). Milestone D details: [`PULSE_AI_ARCHITECTURE.md`](PULSE_AI_ARCHITECTURE.md), [`AI_AGENT_TOOL_MATRIX.md`](AI_AGENT_TOOL_MATRIX.md), [`AI_SECURITY_AND_SAFETY.md`](AI_SECURITY_AND_SAFETY.md).
 
 ## Status definitions
 
@@ -19,14 +19,14 @@ Scope: status verified from the repository code, tests, OpenAPI file, mobile sou
 | Capability | Status | Evidence | Gap / next step |
 | --- | --- | --- | --- |
 | API foundation (Express 5, TypeScript, Zod, Helmet, CORS, request IDs, error handler, health/ready) | IMPLEMENTED | `server/src/app.ts`, `server/src/routes/health.ts`, `server/tests/health.test.ts` | None for current scope |
-| PostgreSQL schema and migrations | IMPLEMENTED | `server/prisma/schema.prisma` (32 models, 29 enums), 2 migrations | New tables only with later milestones |
+| PostgreSQL schema and migrations | IMPLEMENTED | `server/prisma/schema.prisma` (34 models incl. `AiConversation`/`AiMessage`, 30 enums), additive migrations incl. `20261223120000_add_ai_conversations` | New tables only with later milestones; assistant Prisma queries not run against live DB in D (PostgreSQL down) |
 | Registration, login, refresh rotation, logout, sessions | IMPLEMENTED | `server/src/modules/auth/*`, `server/tests/integration/auth.test.ts` (29 tests) | OTP and password reset missing |
 | RBAC with DB-loaded roles and permissions | IMPLEMENTED | `server/src/middleware/auth.ts`, `server/src/db/seed.ts` (7 roles, 20 permissions, 52 links) | Distinct doctor/emergency-team roles not defined |
 | Account administration (status, roles, staff linking) | IMPLEMENTED | `server/src/modules/admin/router.ts` | TrustGuard and audit admin APIs planned |
 | Facility isolation and ownership checks | IMPLEMENTED | `server/src/modules/{hospitals,bloodbanks,inventory,transfers,network}` + tests | Must be repeated for every new module |
 | Encryption at rest (contact phone, addresses, donor address, verification refs) | IMPLEMENTED | `server/src/lib/encryption.ts`, `server/src/lib/errors.ts` | Document storage and new sensitive fields need the same care |
 | Audit log | IMPLEMENTED | `server/src/services/auditLog.ts`, audit tests | Audit read API not implemented; `audit.read` permission exists |
-| Rate limiting and lockout | IMPLEMENTED | `server/src/middleware/rateLimit.ts`, auth/request tests | AI, voice, upload and export rate limits planned |
+| Rate limiting and lockout | IMPLEMENTED | `server/src/middleware/rateLimit.ts`, auth/request tests; per-user AI message limit (default 30/hour) in assistant router with HTTP 429 test | Voice, upload and export rate limits planned |
 | Input validation and safe errors | IMPLEMENTED | Zod schemas in every module, `errorHandler` | Continue for new endpoints |
 | Email/phone OTP verification | PLANNED | `OtpCode` model and enum exist; no routes/service | Needed for real onboarding |
 | Password reset | PLANNED | No code | Needs OTP/email transport |
@@ -77,7 +77,8 @@ Scope: status verified from the repository code, tests, OpenAPI file, mobile sou
 | Web hospital/blood-bank console | IMPLEMENTED | `src/features/org/OrgLive.tsx` now uses the shared session; browser-verified hospital dashboard, bank inventory and network/transfers | No background expiry job; TrustGuard/report views planned in G/H |
 | Web live screens (overview, donor profile, verified hospitals, admin console, account) | IMPLEMENTED | `src/features/{overview,donor,directory,admin,account}/*`; browser-verified role-scoped data, donor availability, admin queue/users and sessions | Missing donor profile PATCH, public blood-bank directory, audit log read, TrustGuard queue and cursor UI; see `WEB_INTEGRATION_MATRIX.md` |
 | Legacy web demo screens (`seedRequests`, `seedCentres`, fake donors/notifications/admin data) | REMOVED | `src/App.tsx` rewritten without `@ts-nocheck`; old in-memory screens deleted | None |
-| Web Pulse Assist chat | PLANNED | `src/features/assistant/AssistantPlanned.tsx` shows an honest "not connected" placeholder; no canned replies or "AI service ready" badge | Real PULSE AI text assistant in Milestone D |
+| Web PULSE AI assistant | IMPLEMENTED (provider NOT_CONFIGURED by default) | `src/features/assistant/AssistantLive.tsx`, `src/layout/AppShell.tsx`, `src/features/overview/OverviewLive.tsx`; conversation list/new/delete, message thread, agent/provider/tool/source badges, starter prompts, navigation guidance; `npm run build` and `lint` pass (0 errors) | Browser flow not run in D (local PostgreSQL down so API could not start); free-form answers limited without a configured provider |
+| Mobile PULSE AI assistant | IMPLEMENTED (provider NOT_CONFIGURED by default) | `mobile/src/features/assistant/AssistantScreen.tsx`, `mobile/src/app/app/assistant.tsx`, Home entry card in `mobile/src/features/home/HomeScreen.tsx`; `npm run typecheck`, `expo-doctor` 20/20 and `export:android` pass | Build-verified only; no Android emulator/device run; free-form answers limited without a configured provider |
 | Web integration tests / Playwright | PLANNED | Manual browser verification recorded in Milestone B report; no Playwright dependency or CI web test job yet | Automated Playwright suite and CI job in Milestone J |
 | Web accessibility audit | PARTIALLY IMPLEMENTED | Labels, aria-current/aria-label, focus-visible styles, confirmation dialogs, responsive mobile menu verified at 390 px; no formal audit | Full accessibility audit and automated checks in Milestones C/J |
 
@@ -85,13 +86,14 @@ Scope: status verified from the repository code, tests, OpenAPI file, mobile sou
 
 | Capability | Status | Evidence | Gap / next step |
 | --- | --- | --- | --- |
-| PULSE AI text assistant | PLANNED | No `ai-service/`, no `/assistant` module | Milestone D |
-| Multi-agent orchestrator (A–G specialist agents) | PLANNED | No agent code | Milestone D |
-| Secure AI tool/DB retrieval with RBAC and facility scope | PLANNED | No tool registry | Milestone D |
-| AI conversation history and user privacy controls | PLANNED | No conversation model/tables | Milestone D |
+| PULSE AI text assistant | IMPLEMENTED (provider NOT_CONFIGURED by default) | `server/src/modules/assistant/*` mounted at `/api/v1/assistant`; grounded deterministic replies from live read-only tools; 74 DB-free unit/HTTP tests pass; web + mobile screens build-verified | No real LLM provider configured or tested; no browser/device run (PostgreSQL down, no Android device); no write actions |
+| Optional AI provider adapter (OpenAI-compatible) | PARTIALLY IMPLEMENTED | `provider.ts`: config resolver, NOT_CONFIGURED provider, strict-plan/compose adapter with timeout, degraded fallback; 9 provider unit tests with fake fetch | No live provider call verified; needs user-approved credentials; only `openai-compatible` supported |
+| Multi-agent orchestrator (A–G specialist agents) | IMPLEMENTED | `agents.ts` registry (A emergency, B hospital, C blood_bank, D donor, E network, F admin, G general), deterministic router, engine orchestration; all seven agents covered by tests | One agent per turn; no cross-agent chaining; LLM plan validated against deterministic allowlist |
+| Secure AI tool/DB retrieval with RBAC and facility scope | IMPLEMENTED | `tools.ts` closed registry with 13 read-only tools mapped to existing services; permission + strict schema + timeout + redaction + safe-error checks; tests cover allowlist, permission, timeout, redaction | Read-only projections only; no write tools; Prisma-backed tool handlers not integration-tested in D (PostgreSQL down) |
+| AI conversation history and user privacy controls | IMPLEMENTED | `AiConversation`/`AiMessage` migration; owner-scoped list/get/message/hard-delete via `conversations.ts`; redacted stored user text and derived title; HTTP isolation tests pass | No rename/regenerate/export; live Prisma queries not integration-tested in D |
 | AI report generation and operational summaries | PLANNED | No report or AI module | Milestones D/G |
 | PULSE Voice (STT, TTS, multilingual, interruption, mic consent) | PLANNED | No speech libraries or code | Milestone E |
-| Multilingual PULSE AI (Hindi, English, Marathi, more) | PARTIALLY IMPLEMENTED | Language list and canned reply map in `src/languages.ts` (demo only) | Real multilingual AI planned in D/E |
+| Multilingual PULSE AI (Hindi, English, Marathi, more) | PARTIALLY IMPLEMENTED | `safety.ts` `detectLanguage` (Devanagari + Latin hints) and en/hi/mr deterministic notices/guidance in assistant engine; language tests pass | Data list headings still English; needs native review; voice/more languages planned in E
 | Network Intelligence analytics and network reports | PARTIALLY IMPLEMENTED | Verified directory + aggregate availability API; no analytics/reports | Milestone G |
 | Facility status monitoring and onboarding workflow | PARTIALLY IMPLEMENTED | Registration, pending/verified states, verification queue | Operational status dashboard/monitoring planned in G |
 | Resource Router (recommendations, human-approved transfers) | PLANNED | No recommendation code | Milestone I |

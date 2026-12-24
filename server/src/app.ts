@@ -10,6 +10,7 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.ts'
 import { requestId } from './middleware/requestId.ts'
 import type { AuthRateLimitOptions } from './middleware/rateLimit.ts'
 import { createAdminRouter } from './modules/admin/router.ts'
+import { createAssistantRouter } from './modules/assistant/router.ts'
 import { createAuthRouter } from './modules/auth/router.ts'
 import { createBloodBanksRouter } from './modules/bloodbanks/router.ts'
 import { createDonorsRouter } from './modules/donors/router.ts'
@@ -32,6 +33,8 @@ export interface AppOptions {
   authRateLimit?: AuthRateLimitOptions | false
   // Per-user SOS creation limit: `false` turns it off, or override window/limit.
   requestRateLimit?: { windowMs?: number; limit?: number } | false
+  // Per-user AI message limit: `false` turns it off, or override window/limit.
+  assistantRateLimit?: { windowMs?: number; limit?: number } | false
 }
 
 export function createApp(options: AppOptions = {}): Express {
@@ -82,6 +85,13 @@ export function createApp(options: AppOptions = {}): Express {
   app.use('/api/v1/blood-banks/:bankId/inventory', createInventoryRouter({ client }))
   app.use('/api/v1/transfers', createTransfersRouter({ client }))
   app.use('/api/v1/network', createNetworkRouter({ client }))
+  app.use(
+    '/api/v1/assistant',
+    createAssistantRouter({
+      client,
+      ...(options.assistantRateLimit !== undefined ? { rateLimit: options.assistantRateLimit } : {}),
+    }),
+  )
 
   app.use(notFoundHandler)
   app.use(errorHandler)

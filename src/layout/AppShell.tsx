@@ -10,7 +10,7 @@ import OverviewLive from '../features/overview/OverviewLive.tsx'
 import DonorProfileLive from '../features/donor/DonorProfileLive.tsx'
 import HospitalsLive from '../features/directory/HospitalsLive.tsx'
 import AdminConsole from '../features/admin/AdminConsole.tsx'
-import AssistantPlanned from '../features/assistant/AssistantPlanned.tsx'
+import AssistantLive from '../features/assistant/AssistantLive.tsx'
 import AccountLive from '../features/account/AccountLive.tsx'
 import { canViewAdmin, canViewDonor, type AppView, type Navigate } from './navigation.ts'
 import './live.css'
@@ -51,7 +51,7 @@ export default function AppShell({
     { id: 'facilities' as AppView, label: 'Hospitals & blood banks', icon: Building2 },
     { id: 'directory' as AppView, label: 'Verified hospitals', icon: Building2 },
     ...(canViewAdmin(user) ? [{ id: 'admin' as AppView, label: 'Admin console', icon: ShieldCheck }] : []),
-    { id: 'assistant' as AppView, label: 'Pulse AI (planned)', icon: Bot },
+    { id: 'assistant' as AppView, label: 'PULSE AI', icon: Bot },
     { id: 'account' as AppView, label: 'Account & sessions', icon: UsersRound },
   ]
 
@@ -106,7 +106,7 @@ export default function AppShell({
           <div className="crumbs">
             Workspace <ArrowRight size={14} /> <strong>{current?.label ?? 'Overview'}</strong>
             <span className={`data-pill ${view === 'assistant' ? 'demo' : 'live'}`}>
-              {view === 'assistant' ? 'Planned · not connected' : 'Live API data'}
+              {view === 'assistant' ? 'AI · read-only tools' : 'Live API data'}
             </span>
           </div>
           <div className="top-actions">
@@ -149,7 +149,7 @@ export default function AppShell({
           {view === 'facilities' && <OrgLive user={user} />}
           {view === 'directory' && <HospitalsLive />}
           {view === 'admin' && <AdminConsole user={user} />}
-          {view === 'assistant' && <AssistantPlanned onGoToRequests={() => go('requests')} />}
+          {view === 'assistant' && <AssistantLive user={user} onNavigate={onNavigate} />}
           {view === 'account' && <AccountLive user={user} />}
         </div>
       </main>

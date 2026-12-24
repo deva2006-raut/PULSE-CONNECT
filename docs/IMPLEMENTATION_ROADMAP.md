@@ -23,7 +23,7 @@ Related: [`MASTER_PRODUCT_VISION.md`](MASTER_PRODUCT_VISION.md), [`ADVANCED_FEAT
 | A | Audit, architecture and design system | **In progress — these documents** | Phases 1–6 | Audit + 5 docs + design-system gap review |
 | B | Complete web API integration and UI verification | **Implemented** (Playwright deferred to J) | A | Modular live web app, remove `@ts-nocheck`, browser-verified flows |
 | C | Android foundation and core user journeys | **Milestone C mobile increment implemented (build-verified); device run and push blocked** | A | Full mobile parity, Android test evidence, deep links, AI entry |
-| D | PULSE AI conversation engine and secure tools | Planned | B/C (at least one client), A | FastAPI service + assistant module + read-only tools + history |
+| D | PULSE AI conversation engine and secure tools | **Milestone D implemented on `development` (provider NOT_CONFIGURED; browser/device run blocked)** | B/C (at least one client), A | Assistant module in the Node API + read-only tools + conversation history + optional provider adapter; no separate Python service |
 | E | Voice and multilingual interaction | Planned | D | STT/TTS adapters, voice UX, multilingual tests |
 | F | Real-time notifications and background jobs | Planned | D (notifications can start earlier), API | Redis/BullMQ worker, Socket.IO, outbox delivery, timeout jobs |
 | G | Network Intelligence and Command Center | Planned | F (for live alerts), D (for AI summaries) | Network analytics/reports, admin command centre |
@@ -128,28 +128,37 @@ Exit criteria: native run evidence on an emulator/device; manual test list for e
 
 **Goal:** a real, grounded text assistant with conversation history and permission-safe tools.
 
+Status: **Milestone D implemented on `development`; provider NOT_CONFIGURED by default; UI build-verified only** (see [`PULSE_AI_ARCHITECTURE.md`](PULSE_AI_ARCHITECTURE.md), [`AI_AGENT_TOOL_MATRIX.md`](AI_AGENT_TOOL_MATRIX.md), [`AI_SECURITY_AND_SAFETY.md`](AI_SECURITY_AND_SAFETY.md)).
+
 Prerequisites: B or C client, A architecture.
 
-Work items:
+Architecture decision: no separate `ai-service/` Python process was created. The Milestone A plan assumed FastAPI, but the directive requires avoiding unnecessary microservices and the platform already runs Node.js 22 + Express 5 + TypeScript + Zod with one Prisma client, auth/RBAC layer and audit log. The orchestrator, agents, tools, provider adapter and safety checks therefore live in `server/src/modules/assistant/`. A Python speech service remains an option for Milestone E if voice adapters need it.
 
-1. Create `ai-service/` (FastAPI, Python, `pytest`) with:
-   - `/health`, `/v1/plan`, `/v1/respond` internal endpoints protected by `AI_SERVICE_TOKEN`.
-   - Orchestrator with safety check, language detection, agent routing and JSON tool planning.
-   - Agent definitions A–G, initially read-only and single-agent per turn.
-   - Deterministic fallback router/templates for the supported question classes, so the service works without an LLM key.
-   - Optional LLM provider adapter (disabled without keys); prompts stored in code with versions.
-2. Add API `assistant` module:
-   - Migration for `AiConversation` and `AiMessage`.
-   - Endpoints: list/create/get/delete conversations, send message, maybe regenerate.
-   - Tool registry with permission/scope checks mapped to existing services; audit metadata.
-   - Output policy check; labels for synthetic data and data source.
-3. Web + mobile chat UI: conversation list, message thread, agent/source badges, loading/error/offline states, starter questions, permission-aware suggestions, delete history.
-4. Safety and grounding tests: permission matrix, tenant isolation, tool-only facts, refusal list, empty results, injection, history delete.
-5. Demo: the three directive examples using live local data with correct role scope.
+Work items delivered:
+
+1. [x] Assistant orchestration in the API (`server/src/modules/assistant/`): safety check, language detection (en/hi/mr), deterministic router, planner validation, JSON tool planning, deterministic grounded templates and optional provider adapter. (The separate FastAPI `ai-service/`, `/v1/plan`, `/v1/respond` and `AI_SERVICE_TOKEN` were not needed; auth uses the existing Bearer/RBAC middleware.)
+2. [x] Agents A–G (emergency, hospital, blood_bank, donor, network, admin, general) as independently testable definitions with tool allowlists and permissions; read-only and single-agent per turn.
+3. [x] Deterministic fallback composer/templates so the assistant works without any LLM key and labels every reply `DETERMINISTIC` + `NOT_CONFIGURED`.
+4. [x] Optional provider adapter (`openai-compatible` only when `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_PROVIDER_API_KEY`/`LLM_API_KEY` are set). Partial config stays `NOT_CONFIGURED`; failures/policy blocks return `DEGRADED` and fixed grounded text.
+5. [x] Additive migration `20261223120000_add_ai_conversations` for `AiConversation` and `AiMessage`.
+6. [x] Endpoints mounted at `/api/v1/assistant`: `GET /status`, `GET/POST /conversations`, `GET/DELETE /conversations/:id`, `POST /conversations/:id/messages`. Regenerate was not required and is not implemented.
+7. [x] Tool registry with 13 read-only tools mapped to existing services; permission, strict input schema, timeout, ownership/scope via services, output redaction, safe errors and metadata-only audit (`AI_TOOL_CALLED`). No write tools.
+8. [x] Output policy check, emergency guidance, source/as-of footer, provider status label and `synthetic` flag (always false for real replies).
+9. [x] Web chat UI (`src/features/assistant/AssistantLive.tsx`) and Android chat screen (`mobile/src/features/assistant/AssistantScreen.tsx`, route `/app/assistant`, home entry card): conversation list/new/delete, message thread, agent/provider/tool/source badges, loading/error/empty states, starter prompts, role-aware prompts, suggested-action navigation, delete history, offline-safe mobile sends.
+10. [x] Safety and grounding tests (`server/npm run test:unit`, DB-free): 74 tests across safety, provider, tools, engine and HTTP router — permission matrix, cross-user isolation, tool-only facts, refusal list, clinical safety, injection, redaction, tool timeout, provider errors, rate limit, write refusal, audit-without-content, multilingual. Synthetic fixtures only.
+11. [x] OpenAPI updated to 0.6.0 (`docs/openapi.json`); architecture, agent/tool matrix, security/safety, feature matrix and README updated.
+
+Remaining / blocked in D:
+
+1. [ ] Live PostgreSQL integration run and browser flow of the assistant: **blocked** — PostgreSQL at 127.0.0.1:5432 is down and Docker is unavailable on this machine.
+2. [ ] Real LLM provider verification: **not done** — no credentials and no paid account allowed; provider stays `NOT_CONFIGURED`.
+3. [ ] Android device/emulator run of the assistant screen: **blocked** — no Android SDK/adb/emulator/device; typecheck, Expo Doctor 20/20 and Android export pass only.
+4. [ ] Write tools and write-confirmation cards: **explicitly out of D**. Data-changing intents return navigation guidance only.
+5. [ ] Voice/STT/TTS and full translation review: **Milestone E**.
 
 No write tools in D. Data-changing intents return navigation or "use the request form" guidance.  
-External dependencies: none required; optional LLM provider key needs user approval (free tier/local preferred).  
-Exit criteria: API + Python tests pass; answers match database fixtures; unauthorised users are refused; no AI service DB access; docs/OpenAPI updated.
+External dependencies: none required; optional LLM provider key needs user approval (not configured).  
+Exit criteria status: API unit/HTTP tests pass (74/74); DB-backed integration tests and browser/device evidence are blocked by local infrastructure; unauthorized users are refused; no AI service DB access; docs/OpenAPI updated.
 
 ## 7. Milestone E — Voice and multilingual interaction
 

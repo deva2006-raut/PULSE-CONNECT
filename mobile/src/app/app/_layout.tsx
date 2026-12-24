@@ -71,7 +71,7 @@ export default function AppLayout() {
   const tabs = getWorkspaceTabs(workspace)
   const meta = WORKSPACE_META[workspace]
   const activeTab = tabs.find(tab => isTabActive(pathname, tab.href))
-  const screenTitle = activeTab?.label ?? (pathname.includes('/request/') ? 'Request details' : 'PULSE CONNECT')
+  const screenTitle = activeTab?.label ?? (pathname.includes('/request/') ? 'Request details' : pathname.includes('/assistant') ? 'PULSE AI' : 'PULSE CONNECT')
   const userInitials = initials(user.fullName)
 
   const go = (tab: TabDefinition) => {

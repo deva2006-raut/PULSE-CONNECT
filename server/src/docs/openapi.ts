@@ -84,7 +84,7 @@ export const openApiDocument = {
   openapi: '3.1.0',
   info: {
     title: 'PULSE CONNECT API',
-    version: '0.5.0',
+    version: '0.6.0',
     description:
       'Backend API for the PULSE CONNECT healthcare emergency and blood resource platform. ' +
       'Phase 2 adds health, readiness and documentation endpoints. ' +
@@ -98,7 +98,12 @@ export const openApiDocument = {
       'audit logs, plus a verified facility network and blood component transfer workflow. Facility addresses ' +
       'are encrypted at rest; inventory states are stock records and never clinical decisions. ' +
       'Phase 6 adds self-service donor endpoints for the Expo app: own donor profile, availability with ' +
-      'consent checks, consent grant/revoke, donation history and a privacy-safe digital donor card.',
+      'consent checks, consent grant/revoke, donation history and a privacy-safe digital donor card. ' +
+      'Milestone D adds PULSE AI: a grounded multi-agent text assistant with conversation history, ' +
+      'a closed allowlist of read-only backend tools, clinical safety rules, prompt-injection defence, ' +
+      'per-user rate limiting and an optional OpenAI-compatible provider adapter. No AI provider is ' +
+      'configured by default (provider status NOT_CONFIGURED); replies then use fixed rules and live ' +
+      'authorized backend data only. No write tools exist: data-changing intents return navigation guidance.',
     license: { name: 'MIT' },
   },
   servers: [{ url: 'http://127.0.0.1:4000/api/v1', description: 'Local development' }],
@@ -116,6 +121,7 @@ export const openApiDocument = {
     { name: 'Transfers', description: 'Blood component transfer requests, approvals, dispatch and receipt' },
     { name: 'Network', description: 'Verified facility network and aggregate component availability' },
     { name: 'Donors', description: 'Own donor profile, availability, consents, donation history and digital donor card' },
+    { name: 'Assistant', description: 'PULSE AI grounded multi-agent text assistant, conversation history and read-only tools' },
   ],
   paths: {
     '/health': {
@@ -1209,6 +1215,61 @@ export const openApiDocument = {
         responses: { '200': ok('Blood bank verification updated', '#/components/schemas/BloodBankResponse'), ...orgErrors },
       },
     },
+    '/assistant/status': {
+      get: {
+        tags: ['Assistant'],
+        summary: 'Read PULSE AI status, provider state and role-aware starter prompts',
+        description: 'Requires a signed-in account. Reports provider NOT_CONFIGURED, CONFIGURED or DEGRADED. Never exposes provider keys.',
+        security: bearerAuth,
+        responses: { '200': ok('Assistant status', '#/components/schemas/AssistantStatusResponse'), '401': { $ref: '#/components/responses/Error' } },
+      },
+    },
+    '/assistant/conversations': {
+      get: {
+        tags: ['Assistant'],
+        summary: 'List the signed-in user conversation history',
+        security: bearerAuth,
+        parameters: [{ name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50, default: 20 } }],
+        responses: { '200': ok('Conversations', '#/components/schemas/AssistantConversationListResponse'), '400': { $ref: '#/components/responses/ValidationError' }, '401': { $ref: '#/components/responses/Error' } },
+      },
+      post: {
+        tags: ['Assistant'],
+        summary: 'Create a private conversation',
+        description: 'Creates a conversation owned by the signed-in user. Audited as AI_CONVERSATION_CREATED.',
+        security: bearerAuth,
+        requestBody: requestBody('#/components/schemas/AssistantCreateConversationRequest', false),
+        responses: { '201': ok('Conversation created', '#/components/schemas/AssistantConversationResponse'), '400': { $ref: '#/components/responses/ValidationError' }, '401': { $ref: '#/components/responses/Error' } },
+      },
+    },
+    '/assistant/conversations/{id}': {
+      get: {
+        tags: ['Assistant'],
+        summary: 'Read one own conversation with recent messages',
+        description: 'Returns 404 when the conversation does not exist or belongs to another user.',
+        security: bearerAuth,
+        parameters: [pathId],
+        responses: { '200': ok('Conversation detail', '#/components/schemas/AssistantConversationDetailResponse'), ...orgErrors },
+      },
+      delete: {
+        tags: ['Assistant'],
+        summary: 'Delete one own conversation',
+        description: 'Hard deletes the caller own conversation and its messages. Returns 404 for another user conversation. Audited as AI_CONVERSATION_DELETED.',
+        security: bearerAuth,
+        parameters: [pathId],
+        responses: { '200': ok('Conversation deleted', '#/components/schemas/AssistantDeleteResponse'), ...orgErrors },
+      },
+    },
+    '/assistant/conversations/{id}/messages': {
+      post: {
+        tags: ['Assistant'],
+        summary: 'Send a message and receive a grounded reply',
+        description: 'Per-user rate limited. Runs safety checks, deterministic routing, authorized read-only tools (strict schema, permission, timeout, redaction, audit) and output policy validation. Advisory guidance only: no write tools, no diagnosis, medication, transfusion approval or donor eligibility decisions. Audited as AI_MESSAGE_SENT and AI_TOOL_CALLED without message content.',
+        security: bearerAuth,
+        parameters: [pathId],
+        requestBody: requestBody('#/components/schemas/AssistantSendMessageRequest'),
+        responses: { '201': ok('Reply stored', '#/components/schemas/AssistantSendMessageResponse'), ...orgErrors, '429': { $ref: '#/components/responses/RateLimited' } },
+      },
+    },
   },
   components: {
     securitySchemes: {
@@ -1840,6 +1901,109 @@ export const openApiDocument = {
         },
       },
       DonorCardResponse: { type: 'object', required: ['card', 'donor'], properties: { card: { $ref: '#/components/schemas/DonorCard' }, donor: { $ref: '#/components/schemas/DonorProfile' } } },
+      AssistantProviderStatus: {
+        type: 'object',
+        required: ['status', 'configured', 'provider', 'model', 'message'],
+        properties: {
+          status: { type: 'string', enum: ['NOT_CONFIGURED', 'CONFIGURED', 'DEGRADED'] },
+          configured: { type: 'boolean' },
+          provider: { type: 'string' },
+          model: { type: ['string', 'null'] },
+          message: { type: 'string' },
+        },
+      },
+      AssistantAgent: {
+        type: 'object',
+        required: ['id', 'code', 'name', 'description', 'available'],
+        properties: {
+          id: { type: 'string', enum: ['general', 'emergency', 'hospital', 'blood_bank', 'donor', 'network', 'admin'] },
+          code: { type: 'string', enum: ['A', 'B', 'C', 'D', 'E', 'F', 'G'] },
+          name: { type: 'string' },
+          description: { type: 'string' },
+          available: { type: 'boolean', description: 'True when the signed-in role has permission for this agent data tools.' },
+        },
+      },
+      AssistantStatus: {
+        type: 'object',
+        required: ['name', 'tagline', 'provider', 'agents', 'suggestedPrompts', 'languages', 'capabilities'],
+        properties: {
+          name: { type: 'string' },
+          tagline: { type: 'string' },
+          provider: { $ref: '#/components/schemas/AssistantProviderStatus' },
+          agents: { type: 'array', items: { $ref: '#/components/schemas/AssistantAgent' } },
+          suggestedPrompts: { type: 'array', items: { type: 'string' } },
+          languages: { type: 'array', items: { type: 'string', enum: ['en', 'hi', 'mr'] } },
+          capabilities: {
+            type: 'object',
+            properties: {
+              text: { type: 'boolean' }, conversationHistory: { type: 'boolean' }, writeActions: { type: 'boolean' }, voice: { type: 'boolean' }, providerIndependent: { type: 'boolean' },
+            },
+          },
+        },
+      },
+      AssistantStatusResponse: { type: 'object', required: ['assistant'], properties: { assistant: { $ref: '#/components/schemas/AssistantStatus' } } },
+      AssistantConversation: {
+        type: 'object',
+        required: ['id', 'title', 'language', 'workspace', 'createdAt', 'updatedAt'],
+        properties: {
+          id: { type: 'string', format: 'uuid' }, title: { type: 'string' }, language: { type: 'string' }, workspace: { type: ['string', 'null'] },
+          createdAt: { type: 'string', format: 'date-time' }, updatedAt: { type: 'string', format: 'date-time' },
+          lastMessage: { type: ['string', 'null'] }, messageCount: { type: 'integer' },
+        },
+      },
+      AssistantCreateConversationRequest: {
+        type: 'object', additionalProperties: false,
+        properties: { title: { type: 'string', minLength: 1, maxLength: 120 }, language: { type: 'string', enum: ['en', 'hi', 'mr'] }, workspace: { type: 'string', minLength: 1, maxLength: 40 } },
+      },
+      AssistantConversationResponse: { type: 'object', required: ['conversation'], properties: { conversation: { $ref: '#/components/schemas/AssistantConversation' } } },
+      AssistantConversationListResponse: { type: 'object', required: ['items'], properties: { items: { type: 'array', items: { $ref: '#/components/schemas/AssistantConversation' } } } },
+      AssistantToolSummary: {
+        type: 'object', required: ['tool', 'ok', 'durationMs'],
+        properties: { tool: { type: 'string' }, ok: { type: 'boolean' }, durationMs: { type: 'integer' }, errorCode: { type: 'string' } },
+      },
+      AssistantDataSource: {
+        type: 'object', required: ['tool', 'source', 'asOf', 'ok'],
+        properties: { tool: { type: 'string' }, source: { type: 'string' }, asOf: { type: 'string', format: 'date-time' }, ok: { type: 'boolean' } },
+      },
+      AssistantSuggestedAction: {
+        type: 'object', required: ['label', 'target'],
+        properties: { label: { type: 'string' }, target: { type: 'string', description: 'Client navigation target; never a write action.' }, description: { type: 'string' } },
+      },
+      AssistantMessage: {
+        type: 'object',
+        required: ['id', 'conversationId', 'role', 'content', 'language', 'synthetic', 'createdAt'],
+        properties: {
+          id: { type: 'string', format: 'uuid' }, conversationId: { type: 'string', format: 'uuid' }, role: { type: 'string', enum: ['USER', 'ASSISTANT', 'SYSTEM'] },
+          content: { type: 'string' }, language: { type: 'string' },
+          agent: { type: ['string', 'null'] }, providerStatus: { type: ['string', 'null'] }, generatedBy: { type: ['string', 'null'], enum: ['LLM', 'DETERMINISTIC', null] },
+          modelVersion: { type: ['string', 'null'] }, toolSummary: { type: ['array', 'null'], items: { $ref: '#/components/schemas/AssistantToolSummary' } },
+          dataSources: { type: ['array', 'null'], items: { $ref: '#/components/schemas/AssistantDataSource' } },
+          suggestedActions: { type: ['array', 'null'], items: { $ref: '#/components/schemas/AssistantSuggestedAction' } },
+          synthetic: { type: 'boolean' }, createdAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      AssistantTraceStep: {
+        type: 'object', required: ['step', 'outcome'],
+        properties: { step: { type: 'string', enum: ['safety', 'routing', 'planning', 'tool', 'composition', 'validation'] }, outcome: { type: 'string' }, agent: { type: 'string' }, tool: { type: 'string' }, durationMs: { type: 'integer' } },
+      },
+      AssistantConversationDetailResponse: {
+        type: 'object', required: ['conversation', 'messages'],
+        properties: { conversation: { $ref: '#/components/schemas/AssistantConversation' }, messages: { type: 'array', items: { $ref: '#/components/schemas/AssistantMessage' } } },
+      },
+      AssistantSendMessageRequest: {
+        type: 'object', required: ['message'], additionalProperties: false,
+        properties: { message: { type: 'string', minLength: 1, maxLength: 2000 }, language: { type: 'string', enum: ['en', 'hi', 'mr'] } },
+      },
+      AssistantSendMessageResponse: {
+        type: 'object', required: ['conversation', 'userMessage', 'assistantMessage', 'trace'],
+        properties: {
+          conversation: { $ref: '#/components/schemas/AssistantConversation' },
+          userMessage: { $ref: '#/components/schemas/AssistantMessage' },
+          assistantMessage: { $ref: '#/components/schemas/AssistantMessage' },
+          trace: { type: 'array', items: { $ref: '#/components/schemas/AssistantTraceStep' } },
+        },
+      },
+      AssistantDeleteResponse: { type: 'object', required: ['status'], properties: { status: { type: 'string', enum: ['deleted'] } } },
       ErrorResponse: {
         type: 'object',
         required: ['error'],

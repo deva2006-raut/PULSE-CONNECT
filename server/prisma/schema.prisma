@@ -299,6 +299,7 @@ model User {
   donationsVerified     DonationRecord[]      @relation("DonationVerifiedBy")
   campaignsCreated      DonationCampaign[]    @relation("CampaignCreatedBy")
   auditLogs             AuditLog[]            @relation("AuditActor")
+  aiConversations       AiConversation[]
 
   @@index([status])
 }
@@ -974,4 +975,50 @@ model Prediction {
   @@index([scope, scopeRef, generatedForDate])
   @@index([dataSource, generatedForDate])
   @@index([componentId, bloodGroup])
+}
+
+// ---------------------------------------------------------------------------
+// PULSE AI conversations (Milestone D)
+// ---------------------------------------------------------------------------
+
+enum AiMessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+model AiConversation {
+  id        String        @id @default(uuid(7)) @db.Uuid
+  userId    String        @db.Uuid
+  workspace String?       @db.VarChar(40)
+  title     String        @default("New conversation") @db.VarChar(120)
+  language  String        @default("en") @db.VarChar(8)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  deletedAt DateTime?
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  AiMessage[]
+
+  @@index([userId, updatedAt])
+  @@index([userId, deletedAt])
+}
+
+model AiMessage {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  conversationId   String           @db.Uuid
+  role             AiMessageRole
+  content          String           @db.Text
+  language         String           @default("en") @db.VarChar(8)
+  agent            String?          @db.VarChar(40)
+  providerStatus   String?          @db.VarChar(30)
+  generatedBy      String?          @db.VarChar(20)
+  modelVersion     String?          @db.VarChar(120)
+  toolSummary      Json?
+  dataSources      Json?
+  suggestedActions Json?
+  synthetic        Boolean          @default(false)
+  createdAt        DateTime         @default(now())
+  conversation     AiConversation   @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
 }

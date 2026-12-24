@@ -256,7 +256,7 @@ export default function OverviewLive({ user, onNavigate }: { user: UserPublic; o
                 )}
                 <button className="action" type="button" onClick={() => onNavigate('assistant')}>
                   <span className="action-check"><Bot size={13} /></span>
-                  <span><strong>Pulse Assist (planned)</strong><small>Not connected in this release</small></span>
+                  <span><strong>PULSE AI</strong><small>Grounded text assistant · read-only tools</small></span>
                   <ArrowRight size={15} />
                 </button>
               </div>
