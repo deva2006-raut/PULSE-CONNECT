@@ -230,7 +230,7 @@ export default function InventoryScreen() {
       {actionError ? <Banner tone="error" title="Inventory action failed">{actionError}</Banner> : null}
       {dataApi.error && data ? (
         <Banner tone="warning" title="Could not refresh inventory" onRetry={() => void dataApi.refresh()}>
-          {errorText(dataApi.error)}
+          Showing earlier loaded stock, reservations and alerts, which may be out of date. {errorText(dataApi.error)}
         </Banner>
       ) : null}
       {dataApi.error && !data ? <ErrorState message={errorText(dataApi.error)} onRetry={dataApi.reload} /> : null}

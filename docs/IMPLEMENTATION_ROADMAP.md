@@ -22,7 +22,7 @@ Related: [`MASTER_PRODUCT_VISION.md`](MASTER_PRODUCT_VISION.md), [`ADVANCED_FEAT
 | --- | --- | --- | --- | --- |
 | A | Audit, architecture and design system | **In progress — these documents** | Phases 1–6 | Audit + 5 docs + design-system gap review |
 | B | Complete web API integration and UI verification | **Implemented** (Playwright deferred to J) | A | Modular live web app, remove `@ts-nocheck`, browser-verified flows |
-| C | Android foundation and core user journeys | **Mostly built in Phase 6**; remaining items below | A | Full mobile parity, Android test evidence, deep links, AI entry |
+| C | Android foundation and core user journeys | **Milestone C mobile increment implemented (build-verified); device run and push blocked** | A | Full mobile parity, Android test evidence, deep links, AI entry |
 | D | PULSE AI conversation engine and secure tools | Planned | B/C (at least one client), A | FastAPI service + assistant module + read-only tools + history |
 | E | Voice and multilingual interaction | Planned | D | STT/TTS adapters, voice UX, multilingual tests |
 | F | Real-time notifications and background jobs | Planned | D (notifications can start earlier), API | Redis/BullMQ worker, Socket.IO, outbox delivery, timeout jobs |
@@ -96,20 +96,33 @@ Exit criteria: no `@ts-nocheck` in live web code; no fake live data on API-backe
 
 **Goal:** close the remaining mobile gaps on top of Phase 6.
 
+Status: **Milestone C mobile increment implemented on `development`; build-verified only** (see [`ANDROID_INTEGRATION_MATRIX.md`](ANDROID_INTEGRATION_MATRIX.md)). Expo Doctor passes 20/20; mobile typecheck, Android Hermes bundle export and web export pass. No Android emulator/device exists on the build machine, so native run evidence is still missing. Push notifications remain blocked.
+
 Present at baseline: Expo SDK 58 app, Expo Router, secure login/session, workspace navigation, patient SOS/requests/discover, donor home/card/privacy/matches, hospital requests/transfers, blood bank inventory/transfers, admin verify, account/theme/offline banner. Verified only by typecheck, Expo web preview and Android bundle export. No native device run.
 
-Remaining work:
+Milestone C increment delivered (no backend or schema change):
 
-1. Run the app on a real Android emulator/device; fix native issues (fonts, safe areas, keyboard, back button, deep links).
-2. Deep links: map `pulseconnect://` links and Expo Router paths for request detail, donor match and transfer notifications; validate IDs and authentication.
-3. Notifications: add push device registration API and Expo notification handling (depends on F provider/credentials; in-app notification list can land before push).
-4. Add PULSE AI and voice entry screens after D/E, reusing shared UI primitives.
-5. Accessibility pass: labels, contrast, touch targets, screen-reader focus order; test on Android.
-6. Align any remaining mobile flows with B/D (for example care timeline, report links).
-7. Add Android build profile and CI export check remains; EAS/Play Store publish is a separate approval gate.
+1. [x] Central client hardening: 20 s timeout, single-flight refresh, refresh outcome triage (invalid vs network), one-shot session-expired event, logout timeout, typed `OfflineError`.
+2. [x] Auth flows: dedicated pending-verification screen, `ACCOUNT_UNVERIFIED` routing, registration to pending, identifier prefill, session-ended warning, session restore and logout.
+3. [x] Account screen: display-name edit via `PATCH /users/me`, active sessions list with revoke-one and sign-out-all confirmations, honest notification status, workspace/appearance controls.
+4. [x] Facility management: hospital and blood-bank profile view/edit (`GET/PATCH` own facility, validation, confirmation) and staff list/link/deactivate/reactivate gated by staff-manage permissions; self-link prevented.
+5. [x] Admin user management: permission-gated screen with cursor paging, search/status filter, status changes and multi-role editor using existing `/admin/users` endpoints; self account read-only.
+6. [x] Notifications boundary: honest `NOT_CONFIGURED` capability module and UI card; exact Milestone F backend requirements documented; no push library, fake delivery or tokens.
+7. [x] Network/stale-data wording on primary screens; offline banner and online-only SOS creation; no automatic replay of emergency writes.
+8. [x] Expo diagnostics: removed invalid SDK 58 config fields, moved splash to `expo-splash-screen` plugin, aligned patch versions, set `allowBackup: false`; `expo-doctor` 20/20.
+
+Remaining work / gates:
+
+1. [ ] Run the app on a real Android emulator/device; fix native issues (fonts, safe areas, keyboard, back button, deep links). **Blocked:** no Android SDK/adb/emulator/device on this machine.
+2. [ ] Deep links: map `pulseconnect://` links and Expo Router paths for request detail, donor match and transfer notifications; validate IDs and authentication. **Partial:** login/pending route parameters exist; notification-link handling needs F and a device run.
+3. [ ] Notifications: add push device registration API and Expo notification handling (depends on F provider/credentials; in-app notification list can land before push). **Blocked on Milestone F.**
+4. [ ] Add PULSE AI and voice entry screens after D/E, reusing shared UI primitives. **Deferred:** D/E are out of Milestone C scope.
+5. [ ] Accessibility pass: labels, contrast, touch targets, screen-reader focus order; test on Android. **Not done:** no device/screen-reader test; shared primitives keep labels/hints.
+6. [ ] Align any remaining mobile flows with B/D (for example care timeline, report links). **Deferred:** no new API exists.
+7. [ ] Android build profile and CI export check remains; EAS/Play Store publish is a separate approval gate. **Not started:** no EAS project or credentials; no publish.
 
 Database/API: push device registration (`PushDevice` model exists), `GET /notifications` and read endpoints planned in F.  
-Exit criteria: native run evidence on an emulator/device; manual test list for each role; no password/token in plain storage; export and typecheck pass; unresolved device limits reported honestly.
+Exit criteria: native run evidence on an emulator/device; manual test list for each role; no password/token in plain storage; export and typecheck pass; unresolved device limits reported honestly. **Status:** all criteria pass except native run evidence, which is blocked by missing hardware/SDK.
 
 ## 6. Milestone D — PULSE AI conversation engine and secure tool integration
 

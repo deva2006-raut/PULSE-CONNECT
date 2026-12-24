@@ -153,7 +153,7 @@ export default function DonorHome() {
       ) : null}
       {donorApi.error ? (
         <Banner tone="warning" title="Could not refresh donor data" onRetry={() => void donorApi.refresh()}>
-          {errorText(donorApi.error)}
+          Showing earlier loaded donor data, which may be out of date. {errorText(donorApi.error)}
         </Banner>
       ) : null}
 

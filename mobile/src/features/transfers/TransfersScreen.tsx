@@ -131,7 +131,7 @@ export default function TransfersScreen() {
       {actionError ? <Banner tone="error" title="Transfer action failed">{actionError}</Banner> : null}
       {transfersApi.error && transfersApi.data ? (
         <Banner tone="warning" title="Could not refresh transfers" onRetry={() => void transfersApi.refresh()}>
-          {errorText(transfersApi.error)}
+          Showing earlier loaded transfers, which may be out of date. {errorText(transfersApi.error)}
         </Banner>
       ) : null}
       {transfersApi.loading && !transfersApi.data ? <LoadingState labelText="Loading transfers..." /> : null}

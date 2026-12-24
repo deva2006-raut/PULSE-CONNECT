@@ -80,7 +80,7 @@ function PersonalRequests() {
       {requestsApi.error && !requestsApi.data ? <ErrorState message={errorText(requestsApi.error)} onRetry={requestsApi.reload} /> : null}
       {requestsApi.error && requestsApi.data ? (
         <Banner tone="warning" title="Could not refresh requests" onRetry={() => void requestsApi.refresh()}>
-          {errorText(requestsApi.error)}
+          Showing earlier loaded requests, which may be out of date. {errorText(requestsApi.error)}
         </Banner>
       ) : null}
 
@@ -172,7 +172,7 @@ function HospitalRequests() {
           {requestsApi.error && !requestsApi.data ? <ErrorState message={errorText(requestsApi.error)} onRetry={requestsApi.reload} /> : null}
           {requestsApi.error && requestsApi.data ? (
             <Banner tone="warning" title="Could not refresh request queue" onRetry={() => void requestsApi.refresh()}>
-              {errorText(requestsApi.error)}
+              Showing earlier loaded requests, which may be out of date. {errorText(requestsApi.error)}
             </Banner>
           ) : null}
           {requestsApi.loading && !requestsApi.data ? <LoadingState labelText="Loading hospital requests..." /> : null}

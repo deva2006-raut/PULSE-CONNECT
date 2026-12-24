@@ -93,10 +93,17 @@ export function useNetworkStatus(): boolean {
   return connected
 }
 
+export class OfflineError extends Error {
+  constructor() {
+    super('You appear to be offline. Reconnect and try again. No action was sent to the server.')
+    this.name = 'OfflineError'
+  }
+}
+
 export async function onlineOnly<T>(action: () => Promise<T>): Promise<T> {
   const state = await NetInfo.fetch().catch(() => null)
   if (state && state.isConnected === false) {
-    throw new TypeError('You appear to be offline.')
+    throw new OfflineError()
   }
   return action()
 }

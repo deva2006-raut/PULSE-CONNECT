@@ -11,11 +11,11 @@ import {
 } from 'react-native'
 import { LinearGradient } from 'expo-linear-gradient'
 import { Ionicons } from '@expo/vector-icons'
-import { Redirect, useRouter } from 'expo-router'
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as Haptics from 'expo-haptics'
 import { useAuth } from '../auth/AuthContext'
-import { apiRegister, API_BASE_URL } from '../api/client'
+import { ApiError, apiRegister, API_BASE_URL } from '../api/client'
 import { useTheme } from '../theme/ThemeProvider'
 import { AppText } from '../components/ui/AppText'
 import { Banner } from '../components/ui/States'
@@ -37,16 +37,17 @@ const TRUST_POINTS = [
 ]
 
 export default function LoginScreen() {
-  const { user, loading, signIn } = useAuth()
+  const { user, loading, sessionExpired, clearSessionExpired, signIn } = useAuth()
   const { theme, resolvedMode, toggleTheme } = useTheme()
   const router = useRouter()
+  const params = useLocalSearchParams<{ identifier?: string }>()
   const insets = useSafeAreaInsets()
   const { width } = useWindowDimensions()
   const isWide = width >= theme.breakpoints.wide
   const c = theme.colors
 
   const [mode, setMode] = useState<AuthMode>('signin')
-  const [identifier, setIdentifier] = useState('')
+  const [identifier, setIdentifier] = useState(typeof params.identifier === 'string' ? params.identifier : '')
   const [password, setPassword] = useState('')
   const [fullName, setFullName] = useState('')
   const [role, setRole] = useState<RegisterRole>('PATIENT')
@@ -72,6 +73,10 @@ export default function LoginScreen() {
       if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined)
       router.replace('/app')
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'ACCOUNT_UNVERIFIED') {
+        router.push({ pathname: '/pending', params: { identifier: identifier.trim() } })
+        return
+      }
       setError(errorText(err))
     } finally {
       setBusy(false)
@@ -109,6 +114,7 @@ export default function LoginScreen() {
       setFullName('')
       setEmail('')
       setPhone('')
+      router.push({ pathname: '/pending', params: { identifier: contact, role } })
     } catch (err) {
       setError(errorText(err))
     } finally {
@@ -251,6 +257,16 @@ export default function LoginScreen() {
                     : 'Create a patient or donor account. New accounts need activation by a Super Admin before first sign-in.'}
                 </AppText>
 
+                {sessionExpired && !error && !success ? (
+                  <View style={{ marginBottom: 12 }}>
+                    <Banner tone="warning" title="Session ended">
+                      Your session expired or was revoked. Sign in again to continue. You can dismiss this notice once you are ready.
+                      <View style={{ flexDirection: 'row', marginTop: 8 }}>
+                        <Button label="Dismiss" size="sm" variant="secondary" onPress={clearSessionExpired} />
+                      </View>
+                    </Banner>
+                  </View>
+                ) : null}
                 {error ? (
                   <View style={{ marginBottom: 12 }}>
                     <Banner tone="error">{error}</Banner>

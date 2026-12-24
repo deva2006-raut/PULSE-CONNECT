@@ -2,7 +2,8 @@
 // It reuses the existing backend auth flow: a 15-minute bearer access token in memory
 // plus the server's rotating refresh session. On web the refresh token stays in the
 // HttpOnly cookie. On native builds the Set-Cookie value is stored in Expo SecureStore
-// and sent back through the Cookie header, so sessions survive app restarts.
+// (Android Keystore / iOS Keychain) and sent back through the Cookie header, so sessions
+// survive app restarts without putting tokens in AsyncStorage.
 
 import { Platform } from 'react-native'
 import * as SecureStore from 'expo-secure-store'
@@ -14,6 +15,7 @@ export const API_BASE_URL = (fromEnv || nativeDefault).replace(/\/+$/, '')
 export const IS_NATIVE = Platform.OS !== 'web'
 
 const REFRESH_STORAGE_KEY = 'pulse_connect_refresh_cookie'
+export const DEFAULT_TIMEOUT_MS = 20000
 
 export class ApiError extends Error {
   status: number
@@ -30,10 +32,36 @@ export class ApiError extends Error {
 }
 
 let accessToken: string | null = null
-let refreshInFlight: Promise<boolean> | null = null
+let refreshInFlight: Promise<RefreshOutcome> | null = null
+let sessionExpiryNotified = false
+
+type RefreshOutcome = 'refreshed' | 'invalid' | 'network'
+type SessionExpiredListener = () => void
+const sessionExpiredListeners = new Set<SessionExpiredListener>()
+
+/** Subscribe to session-expiry events. Used by AuthContext to return to sign-in safely. */
+export function onSessionExpired(listener: SessionExpiredListener): () => void {
+  sessionExpiredListeners.add(listener)
+  return () => {
+    sessionExpiredListeners.delete(listener)
+  }
+}
+
+function emitSessionExpiredOnce(): void {
+  if (sessionExpiryNotified) return
+  sessionExpiryNotified = true
+  for (const listener of [...sessionExpiredListeners]) {
+    try {
+      listener()
+    } catch {
+      // A listener failure must not break the API client.
+    }
+  }
+}
 
 export function setAccessToken(token: string | null): void {
   accessToken = token
+  if (token) sessionExpiryNotified = false
 }
 
 export function getAccessToken(): string | null {
@@ -94,12 +122,28 @@ function toApiError(status: number, payload: unknown): ApiError {
   )
 }
 
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<Response> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    return await fetch(url, { ...init, signal: controller.signal })
+  } catch (error) {
+    if (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
+      throw new ApiError(0, 'TIMEOUT', 'The request timed out. Check your connection and try again.')
+    }
+    throw error
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export interface FetchOptions {
   method?: string
   body?: unknown
   headers?: Record<string, string>
   auth?: boolean
   retryOnUnauthorized?: boolean
+  timeoutMs?: number
 }
 
 export async function apiFetch<T>(path: string, options: FetchOptions = {}): Promise<T> {
@@ -108,48 +152,64 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
     const headers: Record<string, string> = { Accept: 'application/json', ...(options.headers ?? {}) }
     if (options.body !== undefined) headers['Content-Type'] = 'application/json'
     if (options.auth !== false && accessToken) headers.Authorization = `Bearer ${accessToken}`
-    return fetch(url, {
-      method: options.method ?? 'GET',
-      headers,
-      credentials: 'include',
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    })
+    return fetchWithTimeout(
+      url,
+      {
+        method: options.method ?? 'GET',
+        headers,
+        credentials: 'include',
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      },
+      options.timeoutMs,
+    )
   }
 
+  const canRefresh = options.auth !== false && options.retryOnUnauthorized !== false
+  const hadSession = Boolean(accessToken)
   let response = await send()
-  if (response.status === 401 && options.auth !== false && options.retryOnUnauthorized !== false) {
-    const refreshed = await tryRefresh()
-    if (refreshed) response = await send()
+  if (response.status === 401 && canRefresh) {
+    const outcome = await refreshSession()
+    if (outcome === 'refreshed') {
+      response = await send()
+    } else if (outcome === 'network') {
+      throw new ApiError(0, 'NETWORK', 'Cannot reach the server to renew your session. Check your connection and try again.')
+    } else if (hadSession || accessToken) {
+      accessToken = null
+      emitSessionExpiredOnce()
+    }
   }
   const payload = await parseBody(response)
   if (!response.ok) throw toApiError(response.status, payload)
   return payload as T
 }
 
-/** Rotates the refresh session. Returns false when there is no valid session. */
-export async function tryRefresh(): Promise<boolean> {
-  refreshInFlight ??= (async () => {
+async function refreshSession(): Promise<RefreshOutcome> {
+  refreshInFlight ??= (async (): Promise<RefreshOutcome> => {
     try {
       const headers = await nativeRefreshHeaders()
-      const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/auth/refresh`, {
         method: 'POST',
         headers: { Accept: 'application/json', ...headers },
         credentials: 'include',
       })
       if (!response.ok) {
-        if (IS_NATIVE) await storeNativeCookie(null)
-        return false
+        if ([400, 401, 403].includes(response.status)) {
+          if (IS_NATIVE) await storeNativeCookie(null)
+          return 'invalid'
+        }
+        return 'network'
       }
       const payload = (await parseBody(response)) as { accessToken?: string } | null
-      if (!payload?.accessToken) return false
+      if (!payload?.accessToken) return 'invalid'
       accessToken = payload.accessToken
+      sessionExpiryNotified = false
       if (IS_NATIVE) {
         const next = extractRefreshCookie(response)
         if (next) await storeNativeCookie(next)
       }
-      return true
+      return 'refreshed'
     } catch {
-      return false
+      return 'network'
     } finally {
       refreshInFlight = null
     }
@@ -157,8 +217,13 @@ export async function tryRefresh(): Promise<boolean> {
   return refreshInFlight
 }
 
+/** Rotates the refresh session. Returns false when there is no valid session. */
+export async function tryRefresh(): Promise<boolean> {
+  return (await refreshSession()) === 'refreshed'
+}
+
 export async function apiLogin(identifier: string, password: string): Promise<{ accessToken: string; user: UserPublic }> {
-  const response = await fetch(`${API_BASE_URL}/auth/login`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     credentials: 'include',
@@ -168,6 +233,7 @@ export async function apiLogin(identifier: string, password: string): Promise<{ 
   if (!response.ok) throw toApiError(response.status, payload)
   const result = payload as { accessToken: string; user: UserPublic }
   accessToken = result.accessToken
+  sessionExpiryNotified = false
   if (IS_NATIVE) {
     const next = extractRefreshCookie(response)
     if (next) await storeNativeCookie(next)
@@ -181,25 +247,29 @@ export async function apiRegister(input: {
   phone?: string
   password: string
   role: 'DONOR' | 'PATIENT'
-}): Promise<{ user?: UserPublic }> {
-  const response = await fetch(`${API_BASE_URL}/auth/register`, {
+}): Promise<{ user?: UserPublic; message?: string }> {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify(input),
   })
   const payload = await parseBody(response)
   if (!response.ok) throw toApiError(response.status, payload)
-  return payload as { user?: UserPublic }
+  return payload as { user?: UserPublic; message?: string }
 }
 
 export async function apiLogout(): Promise<void> {
   try {
     const headers = await nativeRefreshHeaders()
-    await fetch(`${API_BASE_URL}/auth/logout`, {
-      method: 'POST',
-      headers: { Accept: 'application/json', ...headers },
-      credentials: 'include',
-    })
+    await fetchWithTimeout(
+      `${API_BASE_URL}/auth/logout`,
+      {
+        method: 'POST',
+        headers: { Accept: 'application/json', ...headers },
+        credentials: 'include',
+      },
+      8000,
+    )
   } catch {
     // Local sign-out still clears the in-memory token.
   } finally {

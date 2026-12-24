@@ -45,9 +45,9 @@ export default function PatientHome() {
 
       {requestsApi.error && !requestsApi.data ? <ErrorState message={errorText(requestsApi.error)} onRetry={requestsApi.reload} /> : null}
       {requestsApi.error && requestsApi.data ? (
-        <Banner tone="warning" title="Could not refresh requests" onRetry={() => void requestsApi.refresh()}>
-          {errorText(requestsApi.error)}
-        </Banner>
+                  <Banner tone="warning" title="Could not refresh requests" onRetry={() => void requestsApi.refresh()}>
+            Showing earlier loaded requests, which may be out of date. {errorText(requestsApi.error)}
+          </Banner>
       ) : null}
 
       <LinearGradient

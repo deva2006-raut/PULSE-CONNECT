@@ -1,8 +1,8 @@
 # PULSE CONNECT — Feature Status Matrix
 
 Audit date: 2026-12-23  
-Baseline: `development` at `5daf15b` (Phase 6); web rows updated after Milestone B  
-Scope: status verified from the repository code, tests, OpenAPI file, mobile source and documentation. No status is taken from a previous report without a code check. Milestone B details: [`WEB_INTEGRATION_MATRIX.md`](WEB_INTEGRATION_MATRIX.md).
+Baseline: `development` at `5daf15b` (Phase 6); web rows updated after Milestone B; mobile rows updated after Milestone C (2026-12-23)  
+Scope: status verified from the repository code, tests, OpenAPI file, mobile source and documentation. No status is taken from a previous report without a code check. Milestone B details: [`WEB_INTEGRATION_MATRIX.md`](WEB_INTEGRATION_MATRIX.md). Milestone C details: [`ANDROID_INTEGRATION_MATRIX.md`](ANDROID_INTEGRATION_MATRIX.md).
 
 ## Status definitions
 
@@ -59,15 +59,17 @@ Scope: status verified from the repository code, tests, OpenAPI file, mobile sou
 
 | Capability | Status | Evidence | Gap / next step |
 | --- | --- | --- | --- |
-| Mobile app foundation (Expo SDK 58, Expo Router, secure session, workspaces) | IMPLEMENTED | `mobile/src/app/*`, `mobile/src/auth/AuthContext.tsx`, typecheck/export pass | Native run on Android device not done |
-| Mobile patient journeys (home, SOS wizard, requests, detail, discover) | IMPLEMENTED | `mobile/src/features/{home,sos,requests,discover}` | Verified via Expo web preview; native verification pending |
-| Mobile donor journeys (availability, matches, card, privacy) | IMPLEMENTED | `mobile/src/features/{home/donor,donor}` | Native verification pending |
-| Mobile hospital journeys (dashboard, request actions, transfers) | IMPLEMENTED | `mobile/src/features/{home,requests,transfers}` | Native verification pending |
-| Mobile blood bank journeys (inventory, alerts, reservations, transfers) | IMPLEMENTED | `mobile/src/features/{home,inventory,transfers}` | Native verification pending |
-| Mobile admin journeys (overview, verify) | IMPLEMENTED | `mobile/src/features/{home/AdminHome,admin}` | Command Center, TrustGuard, reports missing |
-| Mobile push notifications | BLOCKED | No push library or registration code; Expo deps list has no notifications package | Needs F implementation, FCM credentials, test device, user approval |
-| Android device/emulator testing | BLOCKED | No emulator/SDK/adb in this environment (Phase 6 report) | Needs Android Studio/device |
-| Deep links | PARTIALLY IMPLEMENTED | `scheme: pulseconnect` in `mobile/app.json`; Expo Router paths exist | No tested link handling for requests/matches/transfers |
+| Mobile app foundation (Expo SDK 58, Expo Router, secure session, workspaces) | IMPLEMENTED | `mobile/src/app/*`, `mobile/src/api/client.ts` (20 s timeout, single-flight refresh, session-expiry event), `mobile/src/auth/AuthContext.tsx`, `mobile/app.json` (SDK 58 splash plugin, `allowBackup: false`); typecheck, expo-doctor 20/20 and Android/web export pass | Native run on Android device not done; provider request timeout is fixed at 20 s |
+| Mobile auth journeys (login, registration, pending verification, session restore, expiry, logout) | IMPLEMENTED | `mobile/src/app/{login,pending}.tsx`, `mobile/src/api/client.ts`, `mobile/src/auth/AuthContext.tsx`; pending route on register and on 403 `ACCOUNT_UNVERIFIED`; "Session ended" warning after invalid refresh | Build-verified only (Milestone C); no emulator/device run; OTP and password reset missing in API |
+| Mobile patient journeys (home, SOS wizard, requests, detail, discover) | IMPLEMENTED | `mobile/src/features/{home,sos,requests,discover}`; SOS submit guarded by `onlineOnly`, idempotency key, no automatic replay; stale-data banners marked out of date | Build-verified only for Milestone C edits; no emulator/device run |
+| Mobile donor journeys (availability, matches, card, privacy) | IMPLEMENTED | `mobile/src/features/{home/donor,donor}` | Build-verified only; `POST /donors/blackout` does not exist; no emulator/device run |
+| Mobile hospital journeys (dashboard, request actions, transfers, facility profile, staff) | IMPLEMENTED | `mobile/src/features/{home,requests,transfers,facility/FacilityScreen.tsx}`; `GET/PATCH /hospitals/:id`, `GET/POST/PATCH /hospitals/:id/staff` gated by `hospital_staff.manage` | Build-verified only; staff linking needs an account ID (no user search in screen); no emulator/device run |
+| Mobile blood bank journeys (inventory, alerts, reservations, transfers, facility profile, staff) | IMPLEMENTED | `mobile/src/features/{home,inventory,transfers,facility/FacilityScreen.tsx}`; `GET/PATCH /blood-banks/:id`, staff endpoints gated by `bloodbank_staff.manage` | Build-verified only; no emulator/device run; background expiry job in F |
+| Mobile admin journeys (overview, verify, users/roles/status) | IMPLEMENTED | `mobile/src/features/{home/AdminHome,admin/VerifyScreen,admin/UsersScreen}`; user list with cursor paging, status actions and 7-role editor via `/admin/users`; self-account read-only | Build-verified only; Command Center, TrustGuard queue and reports missing; audit read API missing; no emulator/device run |
+| Mobile account, profile and session management | IMPLEMENTED | `mobile/src/features/account/AccountScreen.tsx`; `PATCH /users/me` display-name edit, `GET /auth/sessions`, revoke one/all with confirmation, sign out all, workspace and theme controls | Build-verified only; no emulator/device run |
+| Mobile push notifications | BLOCKED | `mobile/src/notifications/notificationBoundary.ts` reports `available: false`, `NOT_CONFIGURED` and the reason in Account; no push library, registration code, simulated push or delivery claim | Needs F backend (push device registration, notification read APIs, outbox sender), FCM/Expo credentials, test device, user approval |
+| Android device/emulator testing | BLOCKED | No Android SDK, adb, emulator or device in this environment; Expo Doctor, typecheck and Android bundle export pass but do not replace a device run | Needs Android Studio/device or EAS build plus test device |
+| Deep links | PARTIALLY IMPLEMENTED | `scheme: pulseconnect` in `mobile/app.json`; Expo Router paths exist; `/login?identifier=` and `/pending` parameters implemented and validated | No tested link handling for requests/matches/transfers; no emulator/device run |
 | Shared design tokens and themes (web + mobile) | IMPLEMENTED | `design/tokens.json`, `scripts/build-design-tokens.mjs`, `src/design/*`, `mobile/src/theme/*`, `docs/DESIGN_SYSTEM.md` | Extend for new UI components |
 | Mobile UI primitives and states | IMPLEMENTED | `mobile/src/components/ui/*` (10 components incl. loading/error/empty states, sheets, hold-to-confirm) | Add chat/voice/chart/upload components in later milestones |
 | Web auth, session and role-gated shell | IMPLEMENTED | `src/auth/AuthContext.tsx`, `src/features/auth/AuthScreen.tsx`, `src/layout/AppShell.tsx`, `src/layout/navigation.ts`; browser-verified login/logout/refresh/register/pending error | OTP and password reset missing; automated tests deferred |
@@ -124,7 +126,7 @@ Scope: status verified from the repository code, tests, OpenAPI file, mobile sou
 ## 6. Summary notes
 
 - The strongest real layer today is the API and database: auth/RBAC, SOS/matching, donor self-service, facilities, inventory, transfers and verification have integration tests.
-- The Android app covers the core journeys and shares the design system, but native device testing and push are not done.
-- The web app is split between two real live modules and one large in-memory demo layer. Milestone B must fix this before PULSE AI or Command Center rely on web parity.
+- The Android app covers the core journeys, account/session management, facility profile/staff and admin user management, and shares the design system. Milestone C changes are build-verified only: native device/emulator testing and push are not done.
+- Milestone B replaced the web demo layer with live API-backed screens; remaining web gaps (tests, Playwright, some profile/directory endpoints) are listed in `WEB_INTEGRATION_MATRIX.md`.
 - Every advanced capability in directive sections 3–16 is either PLANNED or has only a schema/base fragment, except the Rescue Chain, Network Intelligence, TrustGuard and document verification pieces marked PARTIALLY IMPLEMENTED above. No advanced UI is counted as complete.
 - Synthetic demo UI exists only in the legacy web demo screens. It must stay labelled until replaced and must never be connected to a claim of live data.

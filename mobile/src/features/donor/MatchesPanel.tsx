@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Platform, Pressable, View } from 'react-native'
+import { Platform, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useRouter } from 'expo-router'
 import * as Haptics from 'expo-haptics'
@@ -13,7 +13,7 @@ import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { ConfirmSheet, PromptSheet } from '../../components/ui/ConfirmSheet'
 import { SectionHeader } from '../../components/ui/Screen'
-import { bloodGroupLabel, componentLabel, errorText, formatDateTime, isSynthetic, label } from '../../utils/format'
+import { bloodGroupLabel, componentLabel, errorText, formatDateTime, isSynthetic } from '../../utils/format'
 
 const DECLINE_REASONS = ['Not available today', 'Too far from my area', 'Health or travel reason', 'Other reason']
 
@@ -215,8 +215,8 @@ export default function MatchesPanel({ maxItems, title = 'Incoming emergency req
       })}
 
       {matchesApi.error && matchesApi.data ? (
-        <Banner tone="warning" title="Could not refresh" onRetry={() => void matchesApi.refresh()}>
-          {errorText(matchesApi.error)}
+        <Banner tone="warning" title="Could not refresh invitations" onRetry={() => void matchesApi.refresh()}>
+          Showing earlier loaded invitations, which may be out of date. {errorText(matchesApi.error)}
         </Banner>
       ) : null}
 
@@ -261,8 +261,4 @@ export default function MatchesPanel({ maxItems, title = 'Incoming emergency req
       />
     </View>
   )
-}
-
-export function matchStatusLabel(status: string): string {
-  return label(status)
 }

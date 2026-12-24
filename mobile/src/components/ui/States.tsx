@@ -16,8 +16,8 @@ export function StatusBadge({ status, labelText }: { status: string; labelText?:
   const tone: 'success' | 'info' | 'warning' | 'critical' | 'neutral' = (() => {
     if (['AVAILABLE', 'VERIFIED', 'COMPLETED', 'RECEIVED', 'APPROVED', 'FULFILLED', 'ACTIVE', 'MATCHED', 'ACCEPTED', 'PASSED', 'NOT_REQUIRED', 'TRANSFERRED', 'DONATED'].includes(value)) return 'success'
     if (['RESERVED', 'REQUESTED', 'DISPATCHED', 'IN_TRANSIT', 'SCHEDULED', 'ISSUED', 'IN_PROGRESS'].includes(value)) return 'info'
-    if (['PENDING', 'QUARANTINED', 'URGENT', 'DEFERRED', 'DO_NOT_DISTURB', 'NEGOTIATING', 'WARNING'].includes(value)) return 'warning'
-    if (['CRITICAL', 'EXPIRED', 'REJECTED', 'CANCELLED', 'FAILED', 'DECLINED', 'DISCARDED', 'SUSPENDED'].includes(value)) return 'critical'
+    if (['PENDING', 'PENDING_VERIFICATION', 'QUARANTINED', 'URGENT', 'DEFERRED', 'DO_NOT_DISTURB', 'NEGOTIATING', 'WARNING'].includes(value)) return 'warning'
+    if (['CRITICAL', 'EXPIRED', 'REJECTED', 'CANCELLED', 'FAILED', 'DECLINED', 'DISCARDED', 'SUSPENDED', 'DEACTIVATED'].includes(value)) return 'critical'
     return 'neutral'
   })()
 

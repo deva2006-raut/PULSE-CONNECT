@@ -54,6 +54,7 @@ export function getWorkspaceTabs(workspace: Workspace | null): TabDefinition[] {
       return [
         { href: '/app', label: 'Home', icon: 'home-outline', iconActive: 'home' },
         { href: '/app/requests', label: 'Requests', icon: 'list-outline', iconActive: 'list' },
+        { href: '/app/facility', label: 'Facility', icon: 'business-outline', iconActive: 'business' },
         { href: '/app/transfers', label: 'Transfers', icon: 'swap-horizontal-outline', iconActive: 'swap-horizontal' },
         { href: '/app/account', label: 'Account', icon: 'person-outline', iconActive: 'person' },
       ]
@@ -61,6 +62,7 @@ export function getWorkspaceTabs(workspace: Workspace | null): TabDefinition[] {
       return [
         { href: '/app', label: 'Home', icon: 'home-outline', iconActive: 'home' },
         { href: '/app/inventory', label: 'Inventory', icon: 'file-tray-stacked-outline', iconActive: 'file-tray-stacked' },
+        { href: '/app/facility', label: 'Facility', icon: 'water-outline', iconActive: 'water' },
         { href: '/app/transfers', label: 'Transfers', icon: 'swap-horizontal-outline', iconActive: 'swap-horizontal' },
         { href: '/app/account', label: 'Account', icon: 'person-outline', iconActive: 'person' },
       ]
@@ -69,6 +71,7 @@ export function getWorkspaceTabs(workspace: Workspace | null): TabDefinition[] {
         { href: '/app', label: 'Home', icon: 'home-outline', iconActive: 'home' },
         { href: '/app/requests', label: 'Requests', icon: 'list-outline', iconActive: 'list' },
         { href: '/app/verify', label: 'Verify', icon: 'shield-checkmark-outline', iconActive: 'shield-checkmark' },
+        { href: '/app/users', label: 'Users', icon: 'people-outline', iconActive: 'people' },
         { href: '/app/account', label: 'Account', icon: 'person-outline', iconActive: 'person' },
       ]
     case 'patient':
@@ -90,7 +93,7 @@ export function isTabActive(pathname: string, href: string): boolean {
 }
 
 export function workspaceForPath(pathname: string): Workspace | null {
-  if (pathname.includes('/verify')) return 'admin'
+  if (pathname.includes('/verify') || pathname.includes('/users')) return 'admin'
   if (pathname.includes('/inventory')) return 'blood_bank'
   if (pathname.includes('/card') || pathname.includes('/privacy')) return 'donor'
   return null

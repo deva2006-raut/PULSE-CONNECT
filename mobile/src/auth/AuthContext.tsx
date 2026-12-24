@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { apiLogin, apiLogout, apiMe, setAccessToken, tryRefresh } from '../api/client'
+import { apiLogin, apiLogout, apiMe, onSessionExpired, setAccessToken, tryRefresh } from '../api/client'
 import type { UserPublic } from '../api/types'
 
 export type Workspace = 'patient' | 'donor' | 'hospital' | 'blood_bank' | 'admin'
@@ -24,12 +24,14 @@ export function eligibleWorkspaces(user: UserPublic | null): Workspace[] {
 interface AuthContextValue {
   user: UserPublic | null
   loading: boolean
+  sessionExpired: boolean
   workspace: Workspace | null
   workspaces: Workspace[]
   setWorkspace: (workspace: Workspace) => void
   signIn: (identifier: string, password: string) => Promise<UserPublic>
   signOut: () => Promise<void>
   reloadUser: () => Promise<UserPublic | null>
+  clearSessionExpired: () => void
   hasPermission: (permission: string) => boolean
 }
 
@@ -38,6 +40,7 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserPublic | null>(null)
   const [loading, setLoading] = useState(true)
+  const [sessionExpired, setSessionExpired] = useState(false)
   const [workspace, setWorkspaceState] = useState<Workspace | null>(null)
 
   const workspaces = useMemo(() => eligibleWorkspaces(user), [user])
@@ -53,6 +56,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return
     }
     setWorkspaceState(options[0] ?? null)
+  }, [])
+
+  // When a refresh fails because the session was revoked or expired, return to sign-in safely.
+  useEffect(() => {
+    return onSessionExpired(() => {
+      setAccessToken(null)
+      setUser(null)
+      setWorkspaceState(null)
+      setSessionExpired(true)
+    })
   }, [])
 
   useEffect(() => {
@@ -91,6 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(
     async (identifier: string, password: string) => {
       const result = await apiLogin(identifier.trim(), password)
+      setSessionExpired(false)
       setUser(result.user)
       const stored = await AsyncStorage.getItem(WORKSPACE_STORAGE_KEY).catch(() => null)
       chooseWorkspace(result.user, stored)
@@ -109,20 +123,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const me = await apiMe()
       setUser(me)
-      if (!workspaces.includes(workspace as Workspace) && workspaces.length > 0) {
-        setWorkspaceState(workspaces[0] ?? null)
+      const nextOptions = eligibleWorkspaces(me)
+      if (nextOptions.length > 0 && !nextOptions.includes(workspace as Workspace)) {
+        setWorkspaceState(nextOptions[0] ?? null)
       }
       return me
     } catch {
       return null
     }
-  }, [workspace, workspaces])
+  }, [workspace])
+
+  const clearSessionExpired = useCallback(() => setSessionExpired(false), [])
 
   const hasPermission = useCallback((permission: string) => Boolean(user?.permissions.includes(permission)), [user])
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, loading, workspace, workspaces, setWorkspace, signIn, signOut, reloadUser, hasPermission }),
-    [user, loading, workspace, workspaces, setWorkspace, signIn, signOut, reloadUser, hasPermission],
+    () => ({ user, loading, sessionExpired, workspace, workspaces, setWorkspace, signIn, signOut, reloadUser, clearSessionExpired, hasPermission }),
+    [user, loading, sessionExpired, workspace, workspaces, setWorkspace, signIn, signOut, reloadUser, clearSessionExpired, hasPermission],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

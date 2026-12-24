@@ -8,25 +8,20 @@
     "scheme": "pulseconnect",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#07161F",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0A2136"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.pulseconnect.mobile"
     },
     "android": {
       "package": "com.pulseconnect.mobile",
+      "allowBackup": false,
+      "predictiveBackGestureEnabled": false,
       "adaptiveIcon": {
         "backgroundColor": "#0A2136",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
-      },
-      "predictiveBackGestureEnabled": false,
-      "edgeToEdgeEnabled": true
+      }
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -41,7 +36,16 @@
       "expo-router",
       "expo-status-bar",
       "expo-font",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#0A2136"
+        }
+      ]
     ]
   }
 }

@@ -309,7 +309,7 @@ export default function RequestDetailScreen() {
       {actionError ? <Banner tone="error" title="Action failed">{actionError}</Banner> : null}
       {requestApi.error ? (
         <Banner tone="warning" title="Could not refresh request" onRetry={() => void requestApi.refresh()}>
-          {errorText(requestApi.error)}
+          Showing the last loaded request status, which may be out of date. Do not treat it as current until refresh works. {errorText(requestApi.error)}
         </Banner>
       ) : null}
 

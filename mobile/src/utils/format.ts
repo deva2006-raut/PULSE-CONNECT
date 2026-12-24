@@ -86,11 +86,13 @@ export function newIdempotencyKey(prefix = 'mobile'): string {
 
 export function errorText(error: unknown): string {
   if (error instanceof ApiError) {
+    if (error.code === 'TIMEOUT' || error.code === 'NETWORK') return error.message
     const details = Array.isArray(error.details)
       ? ` (${error.details.map(item => String((item as { message?: string }).message ?? '')).filter(Boolean).join('; ')})`
       : ''
     return `${error.message}${details}`
   }
+  if (error instanceof Error && error.name === 'OfflineError') return error.message
   if (error instanceof TypeError) {
     return `Cannot reach the API at ${API_BASE_URL}. Check that the server is running and that your device can reach it.`
   }

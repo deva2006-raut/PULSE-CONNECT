@@ -12,6 +12,13 @@ export interface UserPublic {
   createdAt: string
 }
 
+export interface AuthSession {
+  id: string
+  userAgent: string | null
+  createdAt: string
+  expiresAt: string
+}
+
 export interface TimelineEntry {
   id: string
   type: string

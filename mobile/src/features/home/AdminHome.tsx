@@ -1,5 +1,7 @@
 import { View } from 'react-native'
+import { Ionicons } from '@expo/vector-icons'
 import { useRouter } from 'expo-router'
+import { useTheme } from '../../theme/ThemeProvider'
 import { apiFetch } from '../../api/client'
 import type { BloodBankOwner, HospitalOwner, SosRequest } from '../../api/types'
 import { useApi } from '../../hooks/useApi'
@@ -13,6 +15,8 @@ import { CLOSED_REQUEST_STATUSES, errorText } from '../../utils/format'
 
 export default function AdminHome() {
   const router = useRouter()
+  const { theme } = useTheme()
+  const c = theme.colors
   const overviewApi = useApi(async () => {
     const [hospitals, banks, requests] = await Promise.all([
       apiFetch<{ items: HospitalOwner[] }>('/admin/hospitals?verificationStatus=PENDING&limit=25'),
@@ -36,7 +40,7 @@ export default function AdminHome() {
       {overviewApi.error && !data ? <ErrorState message={errorText(overviewApi.error)} onRetry={overviewApi.reload} /> : null}
       {overviewApi.error && data ? (
         <Banner tone="warning" title="Could not refresh overview" onRetry={() => void overviewApi.refresh()}>
-          {errorText(overviewApi.error)}
+          Showing earlier loaded counts, which may be out of date. {errorText(overviewApi.error)}
         </Banner>
       ) : null}
       {overviewApi.loading && !data ? <LoadingState labelText="Loading platform overview..." /> : null}
@@ -77,6 +81,24 @@ export default function AdminHome() {
                 </View>
               </Card>
             )}
+          </View>
+
+          <View style={{ gap: 10 }}>
+            <SectionHeader title="Administrative tools" subtitle="Account management and access control." />
+            <Card onPress={() => router.push('/app/users')} padding={14} accessibilityLabel="Open user management">
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 11 }}>
+                <View style={{ width: 38, height: 38, borderRadius: 11, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name="people-outline" size={19} color={c.primary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <AppText variant="bodyStrong">User management</AppText>
+                  <AppText variant="caption" color="muted" style={{ marginTop: 2 }}>
+                    Activate pending accounts, change status and edit roles.
+                  </AppText>
+                </View>
+                <Ionicons name="chevron-forward" size={17} color={c.textMuted} />
+              </View>
+            </Card>
           </View>
 
           <View style={{ gap: 10 }}>

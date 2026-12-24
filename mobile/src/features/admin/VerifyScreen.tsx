@@ -205,7 +205,7 @@ export default function VerifyScreen() {
       {actionError ? <Banner tone="error" title="Review action failed">{actionError}</Banner> : null}
       {queueApi.error && data ? (
         <Banner tone="warning" title="Could not refresh verification queue" onRetry={() => void queueApi.refresh()}>
-          {errorText(queueApi.error)}
+          Showing earlier loaded registrations, which may be out of date. {errorText(queueApi.error)}
         </Banner>
       ) : null}
 

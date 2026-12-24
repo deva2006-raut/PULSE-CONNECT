@@ -100,7 +100,7 @@ export default function HospitalHome() {
       {dashApi.error && !dash ? <ErrorState message={errorText(dashApi.error)} onRetry={dashApi.reload} /> : null}
       {dashApi.error && dash ? (
         <Banner tone="warning" title="Could not refresh dashboard" onRetry={() => void dashApi.refresh()}>
-          {errorText(dashApi.error)}
+          Showing earlier loaded request counts, which may be out of date. {errorText(dashApi.error)}
         </Banner>
       ) : null}
       {dashApi.loading && !dash ? <LoadingState labelText="Loading hospital dashboard..." /> : null}
