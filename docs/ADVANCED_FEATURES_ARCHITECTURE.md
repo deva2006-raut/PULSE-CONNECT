@@ -195,9 +195,9 @@ Planned additions:
 
 ## 10. TrustGuard architecture
 
-Current: `TrustGuard` exists only as a duplicate SOS rule that writes a `TrustFlag` (`DUPLICATE_REQUEST`) and a `TrustFlag` model with review fields. No review endpoints or scoring service exist.
+Current (Milestone F, 2026-12-25): TrustGuard AI is implemented as an advisory, human-reviewed module in `server/src/modules/trustguard/*`, reusing `TrustFlag` and `AuditLog` with no migration. It has five modular read-only rules (account anomaly, duplicate donor activity, suspicious SOS pattern, abnormal inventory activity, login/session anomaly), explainable capped risk scoring, an admin-only review queue (`/api/v1/admin/trust-guard`, `flags.review`), web and Android admin UIs, required review notes, false-positive clearing/reopen, audit history for every decision and a permission-gated read-only AI summary tool (`get_trustguard_summary`, aggregate counts only). It never bans accounts, rejects SOS requests, changes inventory/sessions or makes clinical decisions automatically. The existing `DUPLICATE_REQUEST` SOS flag is preserved and reviewable. See [`TRUSTGUARD_AI.md`](TRUSTGUARD_AI.md).
 
-Target (Milestone H):
+Original target ideas still open for later work (not all implemented):
 
 - **Rule engine:** deterministic, versioned rules with severity and score. Candidate rules: duplicate SOS, rapid SOS creation, repeated failed logins/lockouts, new facility with mismatched registration data, inventory adjustments/discards by the same actor in a short window, unusual transfer cancellations or rejections, abnormal cross-facility access attempts (403 spikes), over-threshold reservation holds.
 - **Risk score:** 0–1 style score with rule contributions shown as reasons. Rule thresholds stay configurable constants with tests. No ML model is called "validated" without evaluation.

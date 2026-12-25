@@ -1,8 +1,10 @@
-# PULSE AI — Agent and Tool Matrix (Milestone D)
+# PULSE AI — Agent and Tool Matrix (Milestone D, updated in Milestone E/F)
 
-Date: 2026-12-24  
+Date: 2026-12-25  
 Source: `server/src/modules/assistant/agents.ts`, `server/src/modules/assistant/tools.ts`, `server/src/modules/assistant/engine.ts`  
-Related: [`PULSE_AI_ARCHITECTURE.md`](PULSE_AI_ARCHITECTURE.md), [`AI_SECURITY_AND_SAFETY.md`](AI_SECURITY_AND_SAFETY.md)
+Related: [`PULSE_AI_ARCHITECTURE.md`](PULSE_AI_ARCHITECTURE.md), [`AI_SECURITY_AND_SAFETY.md`](AI_SECURITY_AND_SAFETY.md), [`TRUSTGUARD_AI.md`](TRUSTGUARD_AI.md)
+
+Milestone F adds one read-only tool, `get_trustguard_summary` (admin agent, `flags.review`, aggregate counts only). Milestone E added platform voice on the client; the server tool catalogue remains read-only.
 
 All tools are **read-only** (`readOnly: true`). Milestone D has no write tools, no SQL tool, no URL-fetch tool and no unrestricted database access. Every tool calls an existing backend service that already enforces ownership, facility scope and permission checks. Tool outputs are projections with minimal fields and are deep-redacted before reaching the engine, provider or client.
 
@@ -17,10 +19,10 @@ Each agent is a logical, independently testable module: metadata + tool allowlis
 | C | `blood_bank` | Blood Bank Intelligence Agent | Authorized inventory summary and low-stock / near-expiry alerts. | `inventory.read` | `get_my_blood_bank_inventory`, `get_inventory_alerts` | `get_inventory_alerts` | "Show my inventory summary", "Which components have low stock alerts?" | Shows bank name (when resolved), totals, stock rows, low-stock components with available/threshold/shortfall, near-expiry units with days left. Stock is never a guarantee of availability or compatibility. |
 | D | `donor` | Donor Intelligence Agent | Own donor profile, availability, consents and matching readiness; own donation offers. | Profile: `donors.manage.self`; offers: `matches.respond` | `get_my_donor_profile`, `get_my_donor_matches` | `get_my_donor_matches` | "Do I have any pending donation offers?", "Show my donor profile and consent status" | Shows offers with request code/status/blood group/component/hospital/coarse location and response state; profile shows availability, verification, matching readiness, coarse area and consents. Not final eligibility. |
 | E | `network` | Network Intelligence Agent | Verified network aggregate availability (including zero-unit data gaps) and authorized transfers. | `transfers.manage` | `get_network_availability`, `get_verified_hospitals`, `get_my_transfers` | `get_network_availability` | "Summarize verified network availability", "Show my transfers" | Summarizes listed verified facilities, cleared available unit totals, sample component availability and count of facilities with zero cleared units; lists transfers in caller scope. |
-| F | `admin` | Administrative Intelligence Agent | Pending facility verification queue and bounded account summary for administrators. | `verifications.review` or `users.manage` | `get_pending_facility_verifications`, `get_authorized_user_summary` | `get_pending_facility_verifications` | "Show facilities waiting for verification", "List user accounts by role and status" | Lists pending facilities with kind, status and coarse location; lists account sample with name/status/roles/creation date only (no email, phone, password data). Read-only; cannot approve or change accounts. |
+| F | `admin` | Administrative Intelligence Agent | Pending facility verification queue, bounded account summary and read-only TrustGuard flag counts for administrators. | `verifications.review` or `users.manage` or `flags.review` | `get_pending_facility_verifications`, `get_authorized_user_summary`, `get_trustguard_summary` | `get_pending_facility_verifications` | "Show facilities waiting for verification", "List user accounts by role and status", "Show the TrustGuard flag summary" | Lists pending facilities with kind, status and coarse location; lists account sample with name/status/roles/creation date only (no email, phone, password data); TrustGuard summary returns aggregate flag counts by status/severity/rule only (no identifiers, evidence, notes or history). Read-only; cannot approve, change accounts, review flags or enforce anything. |
 | G | `general` | General Conversation Agent | Greets, explains the platform, handles unsupported questions safely and returns starter prompts/navigation. | None (every signed-in user) | `get_my_profile` | `get_my_profile` | "Hello", "What can you do?", "Who am I signed in as?", unsupported free-form text | Greeting/help/fallback text, role-aware suggested navigation actions. Free-form questions that need a provider return an honest fallback when NOT_CONFIGURED. |
 
-## 2. Tool catalogue (13 read-only tools)
+## 2. Tool catalogue (14 read-only tools)
 
 | Tool | Agent | Required permission | Input schema (strict) | Existing service (ownership/scope enforced there) | Output projection | Failure behaviour |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -36,6 +38,7 @@ Each agent is a logical, independently testable module: metadata + tool allowlis
 | `get_my_transfers` | network | `transfers.manage` | `{ status?: enum, limit: 1–25, default 10 }` | `listTransfers` | Caller-scope transfers: code, status, facility names/cities, item count, notes/timestamps | Safe error |
 | `get_pending_facility_verifications` | admin | `verifications.review` | `{ kind: ALL/HOSPITAL/BLOOD_BANK, limit: 1–25, default 20 }` | `listAdminFacilities` | Pending facilities: id, kind, name, facility type, status, coarse location, submitted date | Safe error |
 | `get_authorized_user_summary` | admin | `users.manage` | `{ limit: 1–25, default 10 }` | `listUsers` | Sampled count, hasMore, id/fullName/status/roles/createdAt; email and phone removed in tool and by redaction | Safe error |
+| `get_trustguard_summary` | admin | `flags.review` | `{}` | `getTrustGuardSummary` (`trustguard/service.ts`) | Aggregate flag counts: totalFlags, activeFlags, byStatus, bySeverity, activeByRule, advisoryOnly, automaticAction NONE, enforcement HUMAN_APPROVAL_REQUIRED, note, dataScope, generatedAt; no identifiers, evidence, reasons, review notes or history | Safe error; `FORBIDDEN` without `flags.review`; empty args only |
 | `get_network_availability` | network | `transfers.manage` | `{ state?, district?, kind?, component?, bloodGroup?, limit: 1–25, default 20 }` | `getNetworkAvailability` | Generated time, facilities with kind/name/coarse location, cleared available units, up to 12 availability rows | Safe error |
 
 ### Tool execution guarantees (enforced in `ToolRegistry`)
@@ -47,7 +50,7 @@ Each agent is a logical, independently testable module: metadata + tool allowlis
 5. **Output redaction:** `sanitizeToolOutput` removes keys matching password/secret/token/authorization/cookie/encrypted/aadhaar/pan/latitude/longitude/contactPhone/phone/email/address/ipHash/userAgent/documentRef/apiKey, redacts embedded emails, phones, JWTs, bearer tokens and long hex strings, and bounds depth/array size/string length.
 6. **Safe errors:** service `AppError` 403/404/400 map to safe codes and fixed messages; internal error text is not returned.
 7. **Audit:** one `AI_TOOL_CALLED` row per execution with `{ tool, ok, durationMs, errorCode?, agent, conversationId }` only. No arguments, result data or user text are logged or audited.
-8. **No writes:** every tool definition has `readOnly: true`; there is no create/update/delete/approve/reserve/dispatch tool. Tests assert the 13-tool catalogue and that agent allowlists are subsets of it.
+8. **No writes:** every tool definition has `readOnly: true`; there is no create/update/delete/approve/reserve/dispatch tool. Tests assert the 14-tool catalogue and that agent allowlists are subsets of it. `get_trustguard_summary` is aggregate-only and never returns account, patient or donor details or review notes.
 
 ## 3. Deterministic router summary
 
@@ -59,6 +62,7 @@ Order of checks (first match wins):
 4. Donor offers/matches/invitations → donor offers; donor profile/availability/consents/blood group/status → donor profile.
 5. Inventory/stock/alerts/expiry/threshold/reservations → blood bank alerts (low/alert/shortage/expiry wording) or inventory summary.
 6. Verification queue / pending (facility) verifications / facility verifications / facilities waiting / pending facilities / facility verification status / user accounts / user summary → admin verifications or user summary. (Fixed in the 2026-12-24 verification pass: "Show pending facility verifications." previously fell through to the general fallback.)
+6a. TrustGuard / trust guard / fraud / suspicious flags, accounts, users, activity or patterns / security flags / risk flags / trust flags / flagged accounts or users / investigation queue → admin `get_trustguard_summary` (permission-gated, aggregate only). Without `flags.review` the deterministic reply reports a permission gap and runs no tool.
 7. Network/aggregate/verified facilities/overall availability/data gaps → network availability.
 8. Hospital/clinic wording → hospital dashboard (dashboard/our hospital/incoming wording) or verified hospital directory.
 9. Transfers → network `get_my_transfers`.
@@ -76,7 +80,8 @@ Write intents are checked **before** routing and return guidance only:
 | Update facility profile | `facility` | Deterministic refusal + navigation; no tool |
 | Reserve/release/quarantine/adjust/issue units | `inventory` | Deterministic refusal + navigation; no tool |
 | Approve/reject/verify facility, hospital, blood bank, transfer | `verify` | Deterministic refusal + navigation; no tool |
-| Suspend/activate/change user, account, roles | `users` | Deterministic refusal + navigation; no tool |
+| Ban/unban/block/suspend/deactivate/activate/change user, account, status or roles | `users` | Deterministic refusal + navigation; no tool; PULSE AI never bans or suspends accounts |
+| Clear/confirm/escalate/review/reopen/dismiss a flag or TrustGuard investigation | `admin` (web admin console; Android `/app/trustguard`) | Deterministic refusal + navigation; no tool; a human reviewer with `flags.review` must act with notes and audit |
 
 ## 4. Role visibility examples
 
@@ -95,10 +100,10 @@ The authoritative permission list is in the database seed (`server/src/db/seed.t
 | Item | Status | Evidence |
 | --- | --- | --- |
 | Agents A–G registry, permissions, deterministic router and templates | Implemented and tested | `assistant.engine.test.ts` (45 tests), including the exact operational questions for patient, donor, hospital staff, blood bank staff and administrator |
-| 13 read-only tools: allowlist, permission, strict input schema, timeout, redaction, safe errors | Implemented and tested | `assistant.tools.test.ts` (10 tests), including donor cross-target input rejection and no write-named tools |
+| 14 read-only tools: allowlist, permission, strict input schema, timeout, redaction, safe errors | Implemented and tested | `assistant.tools.test.ts` (10 tests), including donor cross-target input rejection and no write-named tools; `trustguard.review.test.ts` covers `get_trustguard_summary` permission denial, aggregate-only output, no writes and empty-input rejection |
 | Role and ownership denials | Implemented and tested | Patient/donor denied admin and inventory data with no tool execution; service 403/404 mapped to safe replies; cross-user conversation isolation |
 | Message ordering and ownership in the Prisma store | Implemented and tested with a fake Prisma client; live DB **blocked by environment** | `assistant.conversations.test.ts` (5 tests); no PostgreSQL/Docker/psql available to apply the migration or run real queries |
 | Tool handlers against real services and database | Implemented but runtime-unverified / **Blocked by environment** | No PostgreSQL or Docker; full API suite stops at test DB setup |
 | Admin question "Show pending facility verifications." | Fixed and tested | Router patterns updated in `agents.ts`; regression test added |
 | Role lists in admin user summary and account summary | Fixed and tested | `stringList` helper in `engine.ts`; regression tests assert roles display and contact details stay hidden |
-| Voice and write actions | Planned (not in Milestone D) | No speech code, no write tools; write intents return navigation guidance only |
+| Voice and write actions | Voice delivered in Milestone E; write actions remain absent | Platform voice uses the same message API and tools; no write tools exist; ban/suspend/review-flag intents return navigation guidance only; TrustGuard tool is read-only |

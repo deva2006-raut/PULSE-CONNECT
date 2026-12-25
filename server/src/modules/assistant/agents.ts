@@ -63,10 +63,10 @@ export const AGENTS: Record<AgentId, AgentDefinition> = {
     id: 'admin',
     code: 'F',
     name: 'Administrative Intelligence Agent',
-    description: 'Summarizes pending facility verification and authorized account information for administrators.',
-    allowedTools: ['get_pending_facility_verifications', 'get_authorized_user_summary'],
+    description: 'Summarizes pending facility verification, authorized account information and read-only TrustGuard advisory flag counts for administrators.',
+    allowedTools: ['get_pending_facility_verifications', 'get_authorized_user_summary', 'get_trustguard_summary'],
     defaultTool: 'get_pending_facility_verifications',
-    requiredPermissions: ['verifications.review', 'users.manage'],
+    requiredPermissions: ['verifications.review', 'users.manage', 'flags.review'],
   },
 }
 
@@ -135,10 +135,16 @@ const WRITE_INTENTS: Array<{ pattern: RegExp; target: string; label: string; des
     description: 'Verification and transfer decisions stay in the permission-controlled workflow.',
   },
   {
-    pattern: /\b(suspend|deactivate|activate|change)\b[^.!?]{0,25}\b(user|account|status|roles?)\b/i,
+    pattern: /\b(ban|unban|block|suspend|deactivate|activate|change)\b[^.!?]{0,25}\b(user|account|status|roles?)\b/i,
     target: 'users',
     label: 'Open user management',
-    description: 'Account status and role changes require an admin confirmation.',
+    description: 'Account status and role changes require an admin confirmation. PULSE AI never bans or suspends accounts.',
+  },
+  {
+    pattern: /\b(clear|confirm|escalate|review|reopen|dismiss|close)\b[^.!?]{0,25}\b(flag|trustguard|trust guard|trust flag|investigation)\b/i,
+    target: 'admin',
+    label: 'Open the TrustGuard review queue',
+    description: 'TrustGuard review decisions need an authorised reviewer, notes and an audit entry. PULSE AI cannot decide flags.',
   },
 ]
 
@@ -241,6 +247,11 @@ export function routeMessage(
     return finish('blood_bank', 'inventory_summary', pickTool('blood_bank', 'get_my_blood_bank_inventory', {}, allowed), 0.85)
   }
 
+  // 5b. TrustGuard advisory summary (admin only, read-only, requires flags.review).
+  if (/\b(trustguard|trust guard|fraud|suspicious (flags?|accounts?|users?|activity|patterns?)|security flags?|risk flags?|trust flags?|flagged (accounts?|users?)|investigation queue|review queue for flags)\b|(ट्रस्टगार्ड|संदिग्ध खाते|संदिग्ध खाती)/iu.test(lower)) {
+    return finish('admin', 'trustguard_summary', pickTool('admin', 'get_trustguard_summary', {}, allowed), 0.9)
+  }
+
   // 6. Administration: verification queue and user summaries.
   if (/\b(verification queue|pending (facility )?verifications?|facility verifications?|facilities waiting|waiting for verification|pending facilities|verify facilities|facility verification status|user summary|authorized users?|user accounts?|suspended accounts?|accounts? by role|list users|platform users)\b|(सत्यापन|व्हेरिफिकेशन|वापरकर्ते|खाती)/iu.test(lower)) {
     if (/\b(verify|verification|facility|facilities|hospital|blood bank)\b|(सत्यापन|व्हेरिफिकेशन|रुग्णालय|रक्तपेढी)/iu.test(lower)) {
@@ -300,6 +311,7 @@ export function suggestedPrompts(actor: AssistantActor): string[] {
   if (actor.permissions.includes('transfers.manage')) prompts.push('Summarize the verified network availability')
   if (actor.permissions.includes('verifications.review')) prompts.push('Show facilities waiting for verification')
   if (actor.permissions.includes('users.manage')) prompts.push('Summarize user accounts by role and status')
+  if (actor.permissions.includes('flags.review')) prompts.push('Show the TrustGuard flag summary')
   if (!actor.permissions.includes('requests.create')) prompts.push('Can you help me find a verified hospital?')
   prompts.push('What can PULSE AI help with?')
   return [...new Set(prompts)].slice(0, 6)

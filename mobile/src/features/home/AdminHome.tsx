@@ -3,6 +3,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { useRouter } from 'expo-router'
 import { useTheme } from '../../theme/ThemeProvider'
 import { apiFetch } from '../../api/client'
+import { useAuth } from '../../auth/AuthContext'
 import type { BloodBankOwner, HospitalOwner, SosRequest } from '../../api/types'
 import { useApi } from '../../hooks/useApi'
 import { AppText } from '../../components/ui/AppText'
@@ -15,6 +16,7 @@ import { CLOSED_REQUEST_STATUSES, errorText } from '../../utils/format'
 
 export default function AdminHome() {
   const router = useRouter()
+  const { hasPermission } = useAuth()
   const { theme } = useTheme()
   const c = theme.colors
   const overviewApi = useApi(async () => {
@@ -99,6 +101,22 @@ export default function AdminHome() {
                 <Ionicons name="chevron-forward" size={17} color={c.textMuted} />
               </View>
             </Card>
+            {hasPermission('flags.review') ? (
+              <Card onPress={() => router.push('/app/trustguard')} padding={14} accessibilityLabel="Open TrustGuard AI review queue">
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 11 }}>
+                  <View style={{ width: 38, height: 38, borderRadius: 11, backgroundColor: c.warningSoft, alignItems: 'center', justifyContent: 'center' }}>
+                    <Ionicons name="shield-checkmark-outline" size={19} color={c.warning} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <AppText variant="bodyStrong">TrustGuard AI</AppText>
+                    <AppText variant="caption" color="muted" style={{ marginTop: 2 }}>
+                      Review advisory security flags. Human decisions only; never auto-bans or rejects SOS.
+                    </AppText>
+                  </View>
+                  <Ionicons name="chevron-forward" size={17} color={c.textMuted} />
+                </View>
+              </Card>
+            ) : null}
           </View>
 
           <View style={{ gap: 10 }}>

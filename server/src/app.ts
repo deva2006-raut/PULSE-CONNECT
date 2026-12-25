@@ -20,6 +20,7 @@ import { createMatchesRouter } from './modules/matches/router.ts'
 import { createNetworkRouter } from './modules/network/router.ts'
 import { createRequestsRouter } from './modules/requests/router.ts'
 import { createTransfersRouter } from './modules/transfers/router.ts'
+import { createTrustGuardRouter } from './modules/trustguard/router.ts'
 import { createUsersRouter } from './modules/users/router.ts'
 import { docsRouter } from './routes/docs.ts'
 import { createHealthRouter } from './routes/health.ts'
@@ -35,6 +36,8 @@ export interface AppOptions {
   requestRateLimit?: { windowMs?: number; limit?: number } | false
   // Per-user AI message limit: `false` turns it off, or override window/limit.
   assistantRateLimit?: { windowMs?: number; limit?: number } | false
+  // Per-admin TrustGuard scan limit: `false` turns it off, or override window/limit.
+  trustGuardRateLimit?: { windowMs?: number; limit?: number } | false
 }
 
 export function createApp(options: AppOptions = {}): Express {
@@ -77,6 +80,13 @@ export function createApp(options: AppOptions = {}): Express {
   app.use('/api/v1/auth', createAuthRouter({ client, rateLimit: options.authRateLimit }))
   app.use('/api/v1/users', createUsersRouter({ client }))
   app.use('/api/v1/admin', createAdminRouter({ client }))
+  app.use(
+    '/api/v1/admin/trust-guard',
+    createTrustGuardRouter({
+      client,
+      ...(options.trustGuardRateLimit !== undefined ? { rateLimit: options.trustGuardRateLimit } : {}),
+    }),
+  )
   app.use('/api/v1/requests', createRequestsRouter({ client, rateLimit: options.requestRateLimit }))
   app.use('/api/v1/matches', createMatchesRouter({ client }))
   app.use('/api/v1/donors', createDonorsRouter({ client }))

@@ -156,6 +156,7 @@ Known limits in this phase: no FCM/APNs push registration or background notifica
 - AI assistant system prompt forbids diagnosis, dosage and transfusion decisions. A safety
   filter blocks those intents and returns a referral to emergency services.
 - Every AI reply on a patient screen carries the "coordination only" disclaimer.
+- TrustGuard AI (Milestone F) is advisory only: rules never ban accounts, reject SOS requests, change inventory or decide clinical eligibility. Admin review decisions need `flags.review`, notes and an audit entry; false positives use `CLEARED_FALSE_POSITIVE`. PULSE AI can only read an aggregate TrustGuard summary (`get_trustguard_summary`, `flags.review`) and cannot review or enforce flags. See [`TRUSTGUARD_AI.md`](TRUSTGUARD_AI.md).
 
 ## 8. SOS abuse resistance
 
@@ -163,7 +164,7 @@ Known limits in this phase: no FCM/APNs push registration or background notifica
 - Duplicate window: same requester + blood group + hospital within 30 minutes is flagged.
 - Per-user rate limit (5 SOS per hour) and per-IP limits.
 - Admin can cancel and suspend accounts; all actions logged.
-- TrustGuard flags unusual patterns; false-positive workflow keeps `CLEARED_FALSE_POSITIVE`.
+- TrustGuard flags unusual patterns for human review only; false-positive workflow keeps `CLEARED_FALSE_POSITIVE`; no automatic ban or SOS rejection. See [`TRUSTGUARD_AI.md`](TRUSTGUARD_AI.md).
 
 ## 9. Audit and monitoring
 

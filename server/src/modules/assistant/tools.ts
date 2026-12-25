@@ -7,6 +7,7 @@ import { getHospitalDashboard, listAdminFacilities, listMyBloodBanks, listMyHosp
 import { getInventoryAlerts, getInventorySummary } from '../inventory/service.ts'
 import { getRequestDetail, listDonorMatches, listRequests, listVerifiedHospitals } from '../requests/service.ts'
 import { getNetworkAvailability, listTransfers } from '../transfers/service.ts'
+import { getTrustGuardSummary } from '../trustguard/service.ts'
 import { getProfile, listUsers } from '../users/service.ts'
 import { sanitizeToolOutput } from './redaction.ts'
 import { emptyRequestMeta, type AgentId, type AssistantActor, type ToolContext, type ToolDefinition, type ToolMetadata, type ToolResult } from './types.ts'
@@ -167,6 +168,7 @@ export const TOOL_PERMISSIONS: Record<string, string | null> = {
   get_my_transfers: 'transfers.manage',
   get_pending_facility_verifications: 'verifications.review',
   get_authorized_user_summary: 'users.manage',
+  get_trustguard_summary: 'flags.review',
   get_network_availability: 'transfers.manage',
 }
 
@@ -614,6 +616,18 @@ export function createDefaultToolRegistry(
 
   registry.register(
     defineTool({
+      name: 'get_trustguard_summary',
+      description: 'Return aggregate TrustGuard advisory flag counts by status, severity and rule. Requires flags.review. Read-only summary only: no account, patient, donor, evidence or review-note details. PULSE AI cannot review flags, ban accounts or reject SOS requests.',
+      agent: 'admin',
+      requiredPermission: TOOL_PERMISSIONS.get_trustguard_summary!,
+      timeoutMs,
+      inputSchema: emptyInput,
+      handler: async () => getTrustGuardSummary(client),
+    }),
+  )
+
+  registry.register(
+    defineTool({
       name: 'get_network_availability',
       description: 'Return verified network facilities with aggregate cleared available units by component and blood group. Aggregates only; never a guarantee of availability or clinical suitability.',
       agent: 'network',
@@ -669,7 +683,7 @@ export function defaultToolMetadata(): ToolMetadata[] {
         ? 'blood_bank'
         : name.includes('hospital')
           ? 'hospital'
-          : name.includes('facility') || name.includes('user_summary')
+          : name.includes('facility') || name.includes('user_summary') || name.includes('trustguard')
             ? 'admin'
             : name.includes('network') || name.includes('transfers')
               ? 'network'

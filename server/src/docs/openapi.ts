@@ -106,7 +106,11 @@ export const openApiDocument = {
       'authorized backend data only. No write tools exist: data-changing intents return navigation guidance. ' +
       'Milestone E adds PULSE Voice AI on top of the same assistant: voice input and spoken replies use the ' +
       'platform speech service of the browser or device when available, and only the recognized text is sent ' +
-      'to the existing message API. PULSE servers accept and store no audio; server STT/TTS remain NOT_CONFIGURED.',
+      'to the existing message API. PULSE servers accept and store no audio; server STT/TTS remain NOT_CONFIGURED. ' +
+      'Milestone F adds TrustGuard AI: advisory security and fraud-intelligence rules on existing records, ' +
+      'explainable risk scoring, an admin-only review queue under /admin/trust-guard (flags.review), human ' +
+      'review decisions with notes and audit history, and a read-only aggregate summary tool for PULSE AI. ' +
+      'TrustGuard never bans accounts, rejects SOS requests, changes inventory or makes clinical decisions automatically.',
     license: { name: 'MIT' },
   },
   servers: [{ url: 'http://127.0.0.1:4000/api/v1', description: 'Local development' }],
@@ -125,6 +129,7 @@ export const openApiDocument = {
     { name: 'Network', description: 'Verified facility network and aggregate component availability' },
     { name: 'Donors', description: 'Own donor profile, availability, consents, donation history and digital donor card' },
     { name: 'Assistant', description: 'PULSE AI grounded multi-agent text assistant, conversation history, read-only tools and platform voice capability status' },
+    { name: 'TrustGuard', description: 'Admin-only TrustGuard advisory security flags, explainable risk scoring, human review workflow and audit history' },
   ],
   paths: {
     '/health': {
@@ -1282,6 +1287,82 @@ export const openApiDocument = {
         responses: { '201': ok('Reply stored', '#/components/schemas/AssistantSendMessageResponse'), ...orgErrors, '429': { $ref: '#/components/responses/RateLimited' } },
       },
     },
+    '/admin/trust-guard/overview': {
+      get: {
+        tags: ['TrustGuard'],
+        summary: 'Read the TrustGuard admin dashboard overview',
+        description: 'Requires flags.review. Returns aggregate flag counts, rule catalogue, review decision guide and last scan summary. Advisory only; no automatic enforcement.',
+        security: bearerAuth,
+        responses: { '200': ok('TrustGuard overview', '#/components/schemas/TrustGuardOverviewResponse'), ...orgErrors },
+      },
+    },
+    '/admin/trust-guard/rules': {
+      get: {
+        tags: ['TrustGuard'],
+        summary: 'List TrustGuard detection rules and thresholds',
+        description: 'Requires flags.review. Rules are advisory review triggers, not fraud verdicts.',
+        security: bearerAuth,
+        responses: { '200': ok('TrustGuard rule catalogue', '#/components/schemas/TrustGuardRulesResponse'), ...orgErrors },
+      },
+    },
+    '/admin/trust-guard/scan': {
+      post: {
+        tags: ['TrustGuard'],
+        summary: 'Run TrustGuard detection rules and create advisory flags',
+        description: 'Requires flags.review and is rate limited per admin. Reads existing records only and creates deduplicated OPEN flags plus audit entries. Never changes a user, SOS request, session or inventory record.',
+        security: bearerAuth,
+        responses: { '201': ok('Scan result', '#/components/schemas/TrustGuardScanResponse'), ...orgErrors, '429': { $ref: '#/components/responses/RateLimited' } },
+      },
+    },
+    '/admin/trust-guard/flags': {
+      get: {
+        tags: ['TrustGuard'],
+        summary: 'List TrustGuard flags with filters',
+        description: 'Requires flags.review. Cursor paginated. Returns safe flag explanations only; raw stored details are not exposed.',
+        security: bearerAuth,
+        parameters: [
+          { name: 'status', in: 'query', schema: { type: 'string', enum: ['OPEN', 'UNDER_REVIEW', 'CLEARED_FALSE_POSITIVE', 'CONFIRMED', 'ESCALATED'] } },
+          { name: 'severity', in: 'query', schema: { type: 'string', enum: ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] } },
+          { name: 'rule', in: 'query', schema: { type: 'string', enum: ['ACCOUNT_ANOMALY', 'DUPLICATE_DONOR_ACTIVITY', 'SUSPICIOUS_SOS_PATTERN', 'INVENTORY_ANOMALY', 'LOGIN_SESSION_ANOMALY', 'DUPLICATE_REQUEST'] } },
+          { name: 'userId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+          { name: 'requestId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50, default: 20 } },
+          { name: 'cursor', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        ],
+        responses: { '200': ok('TrustGuard flags', '#/components/schemas/TrustGuardFlagListResponse'), ...orgErrors },
+      },
+    },
+    '/admin/trust-guard/flags/{id}': {
+      get: {
+        tags: ['TrustGuard'],
+        summary: 'Read one flag with safe subject summary and investigation history',
+        description: 'Requires flags.review. Returns rule reasons, safe evidence, minimal account/request summary (no contact or patient details) and audit history of review decisions.',
+        security: bearerAuth,
+        parameters: [pathId],
+        responses: { '200': ok('TrustGuard flag detail', '#/components/schemas/TrustGuardFlagDetailResponse'), ...orgErrors },
+      },
+    },
+    '/admin/trust-guard/flags/{id}/review': {
+      post: {
+        tags: ['TrustGuard'],
+        summary: 'Record a human review decision for a flag',
+        description: 'Requires flags.review. Decisions: START_REVIEW, ESCALATE, CONFIRM, CLEAR_FALSE_POSITIVE, REOPEN. Notes are required. Updates only the flag review fields and appends an audit entry with the previous and new status. Never enforces an action on a user, SOS request or inventory.',
+        security: bearerAuth,
+        parameters: [pathId],
+        requestBody: requestBody('#/components/schemas/TrustGuardReviewRequest'),
+        responses: { '200': ok('Review saved', '#/components/schemas/TrustGuardReviewResponse'), ...orgErrors, '409': { $ref: '#/components/responses/Error' } },
+      },
+    },
+    '/admin/trust-guard/risk/{userId}': {
+      get: {
+        tags: ['TrustGuard'],
+        summary: 'Compute an on-demand advisory risk assessment for one account',
+        description: 'Requires flags.review. Runs detection rules read-only and returns a capped explainable score. Creates no flags and performs no enforcement action.',
+        security: bearerAuth,
+        parameters: [{ name: 'userId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: { '200': ok('Risk assessment', '#/components/schemas/TrustGuardRiskResponse'), ...orgErrors },
+      },
+    },
   },
   components: {
     securitySchemes: {
@@ -2055,6 +2136,45 @@ export const openApiDocument = {
         },
       },
       AssistantDeleteResponse: { type: 'object', required: ['status'], properties: { status: { type: 'string', enum: ['deleted'] } } },
+      TrustGuardFlag: {
+        type: 'object',
+        required: ['id', 'rule', 'ruleTitle', 'category', 'severity', 'score', 'status', 'reasons', 'advisoryOnly', 'createdAt'],
+        properties: {
+          id: { type: 'string', format: 'uuid' }, rule: { type: 'string' }, ruleTitle: { type: 'string' }, category: { type: 'string' }, categoryLabel: { type: 'string' },
+          severity: { type: 'string', enum: ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] }, score: { type: 'number', minimum: 0, maximum: 1 },
+          status: { type: 'string', enum: ['OPEN', 'UNDER_REVIEW', 'CLEARED_FALSE_POSITIVE', 'CONFIRMED', 'ESCALATED'] },
+          userId: { type: ['string', 'null'] }, requestId: { type: ['string', 'null'] }, facilityId: { type: ['string', 'null'] },
+          reasons: { type: 'array', items: { type: 'string' } }, evidence: { type: 'object', additionalProperties: true },
+          recommendedAction: { type: 'string', enum: ['MONITOR_ONLY', 'REVIEW_RECOMMENDED', 'PRIORITY_HUMAN_REVIEW'] },
+          advisoryOnly: { type: 'boolean', const: true }, ruleVersion: { type: ['string', 'null'] },
+          reviewedById: { type: ['string', 'null'] }, reviewNotes: { type: ['string', 'null'] }, reviewedAt: { type: ['string', 'null'], format: 'date-time' },
+          createdAt: { type: 'string', format: 'date-time' }, updatedAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      TrustGuardFlagListResponse: { type: 'object', required: ['items'], properties: { items: { type: 'array', items: { $ref: '#/components/schemas/TrustGuardFlag' } }, nextCursor: { type: ['string', 'null'] } } },
+      TrustGuardHistoryEntry: {
+        type: 'object',
+        properties: { id: { type: 'string' }, action: { type: 'string' }, actorId: { type: ['string', 'null'] }, actorRole: { type: ['string', 'null'] }, createdAt: { type: 'string', format: 'date-time' }, decision: { type: ['string', 'null'] }, previousStatus: { type: ['string', 'null'] }, newStatus: { type: ['string', 'null'] }, falsePositive: { type: 'boolean' }, reviewNotes: { type: ['string', 'null'] } },
+      },
+      TrustGuardFlagDetailResponse: {
+        type: 'object',
+        required: ['flag', 'subject', 'history'],
+        properties: {
+          flag: { $ref: '#/components/schemas/TrustGuardFlag' },
+          subject: { type: 'object', properties: { user: { type: ['object', 'null'], properties: { id: { type: 'string' }, status: { type: 'string' }, createdAt: { type: ['string', 'null'] } } }, request: { type: ['object', 'null'], properties: { id: { type: 'string' }, code: { type: 'string' }, type: { type: 'string' }, status: { type: 'string' }, priority: { type: 'string' }, createdAt: { type: ['string', 'null'] } } } } },
+          history: { type: 'array', items: { $ref: '#/components/schemas/TrustGuardHistoryEntry' } },
+        },
+      },
+      TrustGuardReviewRequest: { type: 'object', additionalProperties: false, required: ['decision', 'notes'], properties: { decision: { type: 'string', enum: ['START_REVIEW', 'ESCALATE', 'CONFIRM', 'CLEAR_FALSE_POSITIVE', 'REOPEN'] }, notes: { type: 'string', minLength: 3, maxLength: 600 } } },
+      TrustGuardReviewResponse: { type: 'object', required: ['flag', 'audit'], properties: { flag: { $ref: '#/components/schemas/TrustGuardFlag' }, audit: { type: 'object', properties: { id: { type: 'string' }, action: { type: 'string' }, createdAt: { type: 'string', format: 'date-time' } } } } },
+      TrustGuardScanResponse: {
+        type: 'object',
+        required: ['scan'],
+        properties: { scan: { type: 'object', properties: { scanId: { type: 'string' }, startedAt: { type: 'string', format: 'date-time' }, completedAt: { type: 'string', format: 'date-time' }, rulesEvaluated: { type: 'integer' }, findings: { type: 'integer' }, created: { type: 'integer' }, duplicatesSkipped: { type: 'integer' }, flags: { type: 'array', items: { $ref: '#/components/schemas/TrustGuardFlag' } }, note: { type: 'string' } } } },
+      },
+      TrustGuardOverviewResponse: { type: 'object', required: ['overview'], properties: { overview: { type: 'object', additionalProperties: true } } },
+      TrustGuardRulesResponse: { type: 'object', required: ['rules'], properties: { rules: { type: 'array', items: { type: 'object', additionalProperties: true } } } },
+      TrustGuardRiskResponse: { type: 'object', required: ['risk'], properties: { risk: { type: 'object', additionalProperties: true } } },
       ErrorResponse: {
         type: 'object',
         required: ['error'],

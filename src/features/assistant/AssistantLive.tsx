@@ -112,6 +112,7 @@ const NAV_TARGETS: Record<string, { view: AppView; options?: NavigateOptions }> 
   inventory: { view: 'facilities' },
   verify: { view: 'admin' },
   users: { view: 'admin' },
+  admin: { view: 'admin' },
   requests: { view: 'requests' },
 }
 

@@ -1,9 +1,9 @@
 # PULSE CONNECT — Implementation Roadmap (Advanced Expansion)
 
-Status: Milestone A planning document  
-Date: 2026-12-23  
-Baseline: `development` at `5daf15b`  
-Related: [`MASTER_PRODUCT_VISION.md`](MASTER_PRODUCT_VISION.md), [`ADVANCED_FEATURES_ARCHITECTURE.md`](ADVANCED_FEATURES_ARCHITECTURE.md), [`AI_SYSTEM_ARCHITECTURE.md`](AI_SYSTEM_ARCHITECTURE.md), [`FEATURE_STATUS_MATRIX.md`](FEATURE_STATUS_MATRIX.md)
+Status: Milestone A planning document, updated after Milestone E and Milestone F (TrustGuard AI); Milestone G not started  
+Date: 2026-12-25  
+Baseline: `development` at `6ec7aef` (Milestone E)  
+Related: [`MASTER_PRODUCT_VISION.md`](MASTER_PRODUCT_VISION.md), [`ADVANCED_FEATURES_ARCHITECTURE.md`](ADVANCED_FEATURES_ARCHITECTURE.md), [`AI_SYSTEM_ARCHITECTURE.md`](AI_SYSTEM_ARCHITECTURE.md), [`FEATURE_STATUS_MATRIX.md`](FEATURE_STATUS_MATRIX.md), [`TRUSTGUARD_AI.md`](TRUSTGUARD_AI.md)
 
 ## 1. Delivery rules
 
@@ -25,13 +25,13 @@ Related: [`MASTER_PRODUCT_VISION.md`](MASTER_PRODUCT_VISION.md), [`ADVANCED_FEAT
 | C | Android foundation and core user journeys | **Milestone C mobile increment implemented (build-verified); device run and push blocked** | A | Full mobile parity, Android test evidence, deep links, AI entry |
 | D | PULSE AI conversation engine and secure tools | **Milestone D implemented and verified (91 DB-free tests); browser/DB/device runtime blocked by environment; provider NOT_CONFIGURED** | B/C (at least one client), A | Assistant module in the Node API + read-only tools + conversation history + optional provider adapter; no separate Python service |
 | E | Voice and multilingual interaction | **Milestone E implemented on `development` (133 DB-free tests pass, 42 new voice tests); browser/device runtime blocked by environment; server STT/TTS provider NOT_CONFIGURED; LLM provider NOT_CONFIGURED** | D | Platform STT/TTS adapters (web Web Speech API, Android Expo speech modules), push-to-talk voice UX, shared assistant conversations, multilingual voice resolution, privacy/safety controls and tests; no server audio handling |
-| F | Real-time notifications and background jobs | Planned | D (notifications can start earlier), API | Redis/BullMQ worker, Socket.IO, outbox delivery, timeout jobs |
-| G | Network Intelligence and Command Center | Planned | F (for live alerts), D (for AI summaries) | Network analytics/reports, admin command centre |
-| H | Predictive Analytics and TrustGuard | Planned | F, D, ai-service | Synthetic-first prediction models, TrustGuard rules and review queue |
+| F | TrustGuard AI (security and fraud intelligence) | **Milestone F implemented on `development` (153 DB-free tests pass, 20 new TrustGuard tests); browser/device/DB runtime blocked; advisory only, human review required, no automatic enforcement** | D, existing records/tables | Modular read-only detection rules, explainable risk scoring, admin review queue with audit history, web/Android admin review UI, read-only permission-gated AI summary; no automatic ban/reject/clinical decision |
+| G | Network Intelligence and Command Center | Planned (not started) | D (for AI summaries); live alerts wait for deferred realtime work | Network analytics/reports, admin command centre |
+| H | Predictive Analytics | Planned (TrustGuard moved to Milestone F) | D, ai-service, data from existing tables | Synthetic-first prediction models, model cards/evaluation, prediction panels |
 | I | Digital Twin, Resource Router, Document Intelligence | Planned | F, D, G/H | Simulation engine, read-only recommendations, secure documents |
 | J | Community Connect, full testing and security audit | Planned | All | Campaigns, E2E, security audit, pilot checklist |
 
-Milestones can overlap in research, but code order follows the dependency column. FCM push delivery is blocked on device and credential approval; it does not block the rest of F.
+Milestones can overlap in research, but code order follows the dependency column. Milestone F was delivered as TrustGuard AI on 2026-12-25. Real-time notifications, Socket.IO and background workers (previously listed under F) are deferred and were not started; FCM push delivery remains blocked on device and credential approval.
 
 ## 3. Milestone A — Audit, architecture and design system
 
@@ -107,7 +107,7 @@ Milestone C increment delivered (no backend or schema change):
 3. [x] Account screen: display-name edit via `PATCH /users/me`, active sessions list with revoke-one and sign-out-all confirmations, honest notification status, workspace/appearance controls.
 4. [x] Facility management: hospital and blood-bank profile view/edit (`GET/PATCH` own facility, validation, confirmation) and staff list/link/deactivate/reactivate gated by staff-manage permissions; self-link prevented.
 5. [x] Admin user management: permission-gated screen with cursor paging, search/status filter, status changes and multi-role editor using existing `/admin/users` endpoints; self account read-only.
-6. [x] Notifications boundary: honest `NOT_CONFIGURED` capability module and UI card; exact Milestone F backend requirements documented; no push library, fake delivery or tokens.
+6. [x] Notifications boundary: honest `NOT_CONFIGURED` capability module and UI card; deferred notifications backend requirements documented; no push library, fake delivery or tokens.
 7. [x] Network/stale-data wording on primary screens; offline banner and online-only SOS creation; no automatic replay of emergency writes.
 8. [x] Expo diagnostics: removed invalid SDK 58 config fields, moved splash to `expo-splash-screen` plugin, aligned patch versions, set `allowBackup: false`; `expo-doctor` 20/20.
 
@@ -115,7 +115,7 @@ Remaining work / gates:
 
 1. [ ] Run the app on a real Android emulator/device; fix native issues (fonts, safe areas, keyboard, back button, deep links). **Blocked:** no Android SDK/adb/emulator/device on this machine.
 2. [ ] Deep links: map `pulseconnect://` links and Expo Router paths for request detail, donor match and transfer notifications; validate IDs and authentication. **Partial:** login/pending route parameters exist; notification-link handling needs F and a device run.
-3. [ ] Notifications: add push device registration API and Expo notification handling (depends on F provider/credentials; in-app notification list can land before push). **Blocked on Milestone F.**
+3. [ ] Notifications: add push device registration API and Expo notification handling (depends on F provider/credentials; in-app notification list can land before push). **Blocked on deferred notifications/background work and push provider credentials.**
 4. [ ] Add PULSE AI and voice entry screens after D/E, reusing shared UI primitives. **Deferred:** D/E are out of Milestone C scope.
 5. [ ] Accessibility pass: labels, contrast, touch targets, screen-reader focus order; test on Android. **Not done:** no device/screen-reader test; shared primitives keep labels/hints.
 6. [ ] Align any remaining mobile flows with B/D (for example care timeline, report links). **Deferred:** no new API exists.
@@ -144,7 +144,7 @@ Work items delivered:
 4. [x] Optional provider adapter (`openai-compatible` only when `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_PROVIDER_API_KEY`/`LLM_API_KEY` are set). Partial config stays `NOT_CONFIGURED`; failures/policy blocks return `DEGRADED` and fixed grounded text.
 5. [x] Additive migration `20261223120000_add_ai_conversations` for `AiConversation` and `AiMessage`.
 6. [x] Endpoints mounted at `/api/v1/assistant`: `GET /status`, `GET/POST /conversations`, `GET/DELETE /conversations/:id`, `POST /conversations/:id/messages`. Regenerate was not required and is not implemented.
-7. [x] Tool registry with 13 read-only tools mapped to existing services; permission, strict input schema, timeout, ownership/scope via services, output redaction, safe errors and metadata-only audit (`AI_TOOL_CALLED`). No write tools.
+7. [x] Tool registry with 14 read-only tools mapped to existing services (13 at Milestone D; Milestone F added `get_trustguard_summary`); permission, strict input schema, timeout, ownership/scope via services, output redaction, safe errors and metadata-only audit (`AI_TOOL_CALLED`). No write tools.
 8. [x] Output policy check, emergency guidance, source/as-of footer, provider status label and `synthetic` flag (always false for real replies).
 9. [x] Web chat UI (`src/features/assistant/AssistantLive.tsx`) and Android chat screen (`mobile/src/features/assistant/AssistantScreen.tsx`, route `/app/assistant`, home entry card): conversation list/new/delete, message thread, agent/provider/tool/source badges, loading/error/empty states, starter prompts, role-aware prompts, suggested-action navigation, delete history, offline-safe mobile sends.
 10. [x] Safety and grounding tests (`server/npm run test:unit`, DB-free): **91 tests across safety, conversations store, provider, tools, engine and HTTP router** — permission matrix, cross-user isolation, tool-only facts, refusal list, clinical safety, injection, redaction, tool timeout, provider errors, rate limit, write refusal, audit-without-content, multilingual, exact operational questions and store ordering. Synthetic fixtures only.
@@ -179,27 +179,33 @@ Work items and outcome:
 7. [x] Privacy/consent text and disclosure in web and Android voice UIs; `VOICE_PRIVACY_AND_SECURITY.md`, `VOICE_PROVIDER_MATRIX.md`, `PULSE_VOICE_AI_ARCHITECTURE.md`; OpenAPI, feature matrix and README updated.
 
 External dependencies / blockers: PostgreSQL/Docker not available locally (no browser/API runtime check, full integration suite still blocked); no Android SDK/adb/emulator/device (no device runtime check); platform speech services may be cloud-based and their accuracy/voices vary by browser/device; Android STT needs a development build (not Expo Go); optional paid server STT/TTS is not enabled without explicit approval.  
-Exit criteria status: text fallback works in builds and tests; voice logic works through tested adapters with mocks; consent, cancel, cleanup and failure paths are covered by tests; no continuous or background recording; real browser/Android runtime evidence remains blocked by environment. Milestone F was not started.
+Exit criteria status: text fallback works in builds and tests; voice logic works through tested adapters with mocks; consent, cancel, cleanup and failure paths are covered by tests; no continuous or background recording; real browser/Android runtime evidence remains blocked by environment. Milestone F was not started at the time of Milestone E (later delivered as TrustGuard AI).
 
-## 8. Milestone F — Real-time notifications and background jobs
+## 8. Milestone F — TrustGuard AI (implemented as advisory human review)
 
-**Goal:** reliable event delivery and background work with retries.
+**Goal:** explainable security and fraud-intelligence signals for human administrators, with no automatic punishment.
 
-Prerequisites: API, Redis available locally; D optional for AI integration.
+Prerequisites: existing database records, auth/RBAC/audit (Phases 3–4), existing admin console. Milestone G was not started.
+
+Status: **implemented and tested at logic/HTTP level** on `development` (commit after `6ec7aef`); browser, Android device and live PostgreSQL runtime checks are blocked by environment.
 
 Work items:
 
-1. Add Redis client + BullMQ, worker entry process, queue configuration and graceful shutdown.
-2. Worker jobs: notification outbox delivery, match expiry/backup activation, reservation expiry sweep, other jobs added by later milestones.
-3. Provider abstraction: in-app (Socket.IO) and local console adapter first; push/email/SMS adapters implemented but disabled unless configured and approved.
-4. Socket.IO server with JWT handshake, room authorization, events listed in the architecture doc; client integration on mobile and web.
-5. Push device registration endpoints using existing `PushDevice`; notification list/read APIs.
-6. Admin replay/failed-notification view (permissioned, audited).
-7. Tests: retry/backoff, idempotency, failure recovery, room authorization, expiry worker activation, provider adapter behaviour. Use a local Redis service in CI.
-8. Update env example, Docker/CI and docs. No real messages sent.
+- [x] Existing data audit: reused `TrustFlag` and `AuditLog` with no schema migration; no new environment variables; preserved Milestone C `DUPLICATE_REQUEST` flags and all earlier milestones.
+- [x] Modular read-only rules in `server/src/modules/trustguard/rules.ts` (version `trustguard-rules-v1`): suspicious account activity (failed logins/lockout), unusual login/session activity (hashed IP diversity/session volume from `RefreshToken`), suspicious SOS request patterns (request volume/duplicate-suspect requests), duplicate donor activity signals (same-date donation records/rapid accepts; never clinical eligibility), abnormal blood-bank inventory activity (quarantine/discard, reservation release and rapid unit-add audit actions per bank).
+- [x] Explainable risk scoring: per-rule highest contribution, capped sum 1.0, severity thresholds 0.35/0.60/0.85, advisory recommendation, reasons + safe evidence, `advisoryOnly: true`, `automaticAction: 'NONE'`, `enforcement: 'HUMAN_APPROVAL_REQUIRED'`.
+- [x] Admin review queue APIs under `/api/v1/admin/trust-guard`: overview, rules, scan (per-admin rate limit), cursor list with strict filters, detail with safe subject summary and audit investigation history, review, on-demand account risk. All routes require authentication and `flags.review`; facility staff are denied and cannot cross facility boundaries.
+- [x] Human review workflow: `START_REVIEW`, `ESCALATE`, `CONFIRM`, `CLEAR_FALSE_POSITIVE`, `REOPEN`; notes 3–600 characters mandatory; invalid transitions 409; flag update + audit insert in one transaction; false-positive handling with suppression inside the rule window; every decision audited with previous/new status and notes. TrustGuard code has no enforcement endpoint and never calls user/request/session/inventory updates.
+- [x] Privacy/minimisation: no patient/donor contact or clinical fields in rules or outputs; raw `TrustFlag.details` never returned; detail exposes only safe account id/status/created and request code/type/status/priority/created; no raw IPs/user agents in flags; review history exposes safe fields only.
+- [x] Web admin UI: TrustGuard AI tab in `AdminConsole.tsx` + `TrustGuardPanel.tsx` (overview cards, rule catalogue, scan confirmation, backend filters, queue, detail/reasons/evidence/history, transition-limited decision form with required notes, false-positive/reopen support).
+- [x] Android admin UI: `mobile/src/features/admin/TrustGuardScreen.tsx` + route `/app/trustguard` + AdminHome entry for `flags.review` (summary cards, scan confirmation sheet, status chips, queue cards, detail/history, decision chips, notes prompt sheet).
+- [x] PULSE AI integration: 14th read-only tool `get_trustguard_summary` (`flags.review`), admin agent allowlist, deterministic routing; aggregate counts only (no subjects/evidence/notes); ban/suspend and flag-review wording returns navigation guidance only; AI cannot enforce or decide flags.
+- [x] Tests (20 new, synthetic fixtures + fake Prisma only): every rule threshold/false positive, per-bank isolation, scoring boundaries/cap, scan dedupe/audit/no enforcement, legacy flag explanation, 401/403 for seven non-reviewer roles including facility admins, admin access, full review transitions, notes validation, false-positive/reopen, 7-decision audit history, safe detail, queue filters/cursor, risk view, scan rate limit, AI summary permission and aggregate-only checks.
+- [x] Docs/OpenAPI: `docs/TRUSTGUARD_AI.md`, regenerated `docs/openapi.json` v0.6.0 (86 paths / 98 operations), updated `FEATURE_STATUS_MATRIX.md`, `AI_AGENT_TOOL_MATRIX.md`, `AI_SECURITY_AND_SAFETY.md`, `PULSE_AI_ARCHITECTURE.md`, `API.md` and README.
 
-External dependency: FCM credentials and a test device for real push. Until then, push delivery is blocked; in-app realtime and worker tests proceed.  
-Exit criteria: queued notifications reach in-app delivery in tests; worker survives failures; unauthorized sockets get no events; no fake "delivered" status.
+External dependencies / blockers: no PostgreSQL/Docker → API/browser runtime, full integration suite and live Prisma TrustGuard queries were not run; no Android SDK/adb/device → UI is build/typecheck only; no real production abuse data → thresholds are synthetic heuristics with no accuracy claim; scan is manual and bounded (no worker/scheduler); no paid services or credentials used.  
+Exit criteria status: real, tested rules and human-reviewed queue work through APIs and builds; automatic enforcement, auto-ban, SOS auto-rejection and clinical decisions are explicitly absent and tested; live runtime evidence remains blocked by environment.  
+Deferred to later work (not started): real-time notifications, Socket.IO, outbox delivery, BullMQ/Redis workers (previously listed under Milestone F).
 
 ## 9. Milestone G — Network Intelligence and Command Center
 
@@ -213,17 +219,17 @@ Work items:
 2. `GET /network/availability` extension if needed for filters; recommendations deferred to I.
 3. Admin command centre endpoints (overview, alerts, system health, report list) with strict admin permissions. Add `audit.read` usage and report exports with CSV injection protection.
 4. Web Command Center UI with real charts/tables and state handling; mobile admin overview refresh; optional AI summary from D with source links.
-5. TrustGuard alert widget appears only when H exists; until then it says not enabled.
+5. TrustGuard summary exists in the admin console from Milestone F; network command-centre panels can reuse aggregate counts only. Advisory TrustGuard flags never become automatic enforcement.
 6. Tests for scope, permission, aggregation correctness and export safety.
 
 Database: optional summary/materialized read models only if measured slow; otherwise query real tables.  
 Exit criteria: every widget shows real API data; non-admins get 403/404; reports export correctly and are audited.
 
-## 10. Milestone H — Predictive Analytics and TrustGuard
+## 10. Milestone H — Predictive Analytics (TrustGuard delivered in Milestone F)
 
-**Goal:** honest prediction models and explainable fraud/risk monitoring.
+**Goal:** honest prediction models. TrustGuard AI is no longer part of H; it was implemented as advisory human review in Milestone F.
 
-Prerequisites: F (jobs, realtime), D (ai-service), data from existing tables.
+Prerequisites: D (ai-service), data from existing tables; deferred jobs/realtime work is not required for the synthetic prediction baseline.
 
 Work items:
 
@@ -233,22 +239,18 @@ Work items:
    - Output with scope, component, group, horizon, predicted units, shortage risk, confidence/uncertainty, `dataSource` (`SYNTHETIC` initially), model version, explanation and limitations.
    - Model cards, evaluation on time split, model versioning, drift metrics design.
    - `analytics` module prediction endpoints and optional persisted `Prediction` rows.
-2. TrustGuard module:
-   - Versioned explainable rules (duplicate SOS, rapid creation, failed-login/lockout spikes, facility data mismatch, unusual inventory adjustments/discards, transfer anomalies, abnormal 403/access patterns).
-   - Risk score with contribution reasons; flags written to `TrustFlag` (reuse `rule`, `severity`, `score`, `details`, review fields).
-   - Admin review queue, detail with investigation history, review actions and notes; every review audited.
-   - No auto-ban/suspend; clear wording; false-positive workflow (`CLEARED_FALSE_POSITIVE`).
-3. UI: admin TrustGuard queue and prediction panels labelled `SYNTHETIC` with confidence and limitations; no accuracy claim without evaluation output.
-4. Tests: rule unit tests, threshold boundaries, scope/permission, review transitions, prediction contract and evaluation fixture.
+2. TrustGuard AI was delivered in Milestone F (`docs/TRUSTGUARD_AI.md`): modular rules, risk scoring, admin queue, review history and no automatic enforcement. No TrustGuard work remains in H.
+3. UI: prediction panels labelled with data source (`SYNTHETIC` initially), confidence, model version and limitations; no accuracy claim without evaluation output. Admin TrustGuard UI already exists from F.
+4. Tests: prediction contract, evaluation fixture, data-source/confidence/limitation display rules, scope/permission. TrustGuard tests exist in the Milestone F DB-free suite.
 
-External dependencies: none for synthetic baseline. Real-data training waits for verified production data and approval.  
-Exit criteria: evaluation report reproducible; predictions show source/version/confidence; admins can review flags with audit; no automated punishment.
+External dependencies: none for the synthetic prediction baseline. Real-data training waits for verified production data and approval.  
+Exit criteria: evaluation report is reproducible; predictions show source/version/confidence and limitations; no automated decision or punishment from predictions.
 
 ## 11. Milestone I — Digital Twin, Resource Router, Document Intelligence
 
 **Goal:** simulation, resource recommendations and secure document workflows.
 
-Prerequisites: F, D, G/H data.
+Prerequisites: D, G/H data; deferred notification/background work if needed.
 
 Work items:
 

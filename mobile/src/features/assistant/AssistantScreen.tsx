@@ -131,6 +131,7 @@ const ACTION_ROUTES: Record<string, string> = {
   inventory: '/app/inventory',
   verify: '/app/verify',
   users: '/app/users',
+  admin: '/app/trustguard',
   requests: '/app/requests',
 }
 

@@ -76,7 +76,7 @@ The orchestrator selects the smallest set of agents needed. Initially one agent 
 | C. Blood Bank Intelligence Agent | Stock summary, low stock, near expiry, reservations, transfer status, inventory report | `bloodbank.dashboard`, `inventory.summary`, `inventory.alerts`, `inventory.list`, `reservations.list`, `transfers.list` | Active bank staff link + `inventory.read` / `transfers.manage`; admin oversight | None; propose actions with confirmation |
 | D. Donor Intelligence Agent | Donor profile guidance, availability/consent status, donation history, card, offered matches | `donors.me`, `donors.consents`, `donors.donations`, `donors.card`, `matches.list` | `donors.manage.self` / `matches.respond` and own donor profile | None; propose availability/consent/response actions with confirmation |
 | E. Predictive Analytics Agent | Demand forecast, shortage risk, expiry risk, trend explanations | `analytics.predictions`, `analytics.overview`, `network.availability` | `analytics.read`; facility scope or admin; predictions labelled `SYNTHETIC` until real data exists | None |
-| F. TrustGuard Agent | Suspicious activity summary, duplicate flags, unusual inventory/transfer activity, review queue | `trustguard.flags`, `trustguard.flag_detail`, `trustguard.subject_history`, `audit.summary` | `flags.review` / `audit.read` (admin); never shown to general users | None; review decisions happen in admin UI/API with confirmation |
+| F. Administrative Intelligence Agent (Milestone D/F) | Pending facility verification, authorized account summary and TrustGuard aggregate advisory flag summary (implemented as admin agent code F; `get_trustguard_summary` returns counts only, no identifiers/evidence/notes) | Read-only platform tools: verification queue, user summary, TrustGuard summary | `verifications.review` / `users.manage` / `flags.review` (admin); never shown to general users | None; TrustGuard review decisions happen only in admin UI/API with confirmation, notes and audit; AI cannot review or enforce flags |
 | G. General Conversation Agent | Greetings, onboarding, how the platform works, navigation help, language switching, general coordination guidance | `platform.help`, `navigation.allowlist`, optional safe public directory lookup for verified facilities when the caller is authenticated | Any authenticated user | None; never gives clinical advice |
 
 Agents that lack data permission return a clear refusal such as: "You do not have permission to see hospital inventory. Ask an active staff member of that blood bank." They do not guess.
@@ -256,8 +256,8 @@ Milestone D/E cannot be complete without automated tests:
 
 - **Milestone D:** FastAPI `ai-service` scaffold, orchestrator, agent catalogue A–G, tool registry, read-only tools, conversation storage, text chat on web + mobile, deterministic fallback, safety and grounding tests, demo of the three example questions.
 - **Milestone E:** language detection and multilingual replies, STT/TTS adapters, voice UX on mobile and web, interruption/cancel, permissions and privacy controls, tests.
-- **Milestone F:** realtime delivery for notifications and task status; AI responses can reference live updates.
-- **Milestone H:** predictive and TrustGuard tools become available only with their APIs and labels.
+- **Milestone F (delivered):** TrustGuard AI advisory rules, human review queue/audit history and read-only aggregate AI summary (`get_trustguard_summary`, `flags.review`); AI never reviews or enforces flags. Real-time notifications/background tasks previously planned here are deferred and not started.
+- **Milestone H:** predictive analytics tools become available only with their APIs, labels and evaluation output; TrustGuard was delivered in F.
 
 ## 14. Unresolved dependencies
 

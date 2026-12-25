@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { ShieldCheck, UsersRound } from 'lucide-react'
+import { ShieldAlert, ShieldCheck, UsersRound } from 'lucide-react'
 import { apiFetch, type UserPublic } from '../../api/client.ts'
 import { errorText, formatDate, isSyntheticValue, label } from '../../api/format.ts'
+import TrustGuardPanel from './TrustGuardPanel.tsx'
 
 interface AdminFacility {
   id: string
@@ -18,7 +19,7 @@ interface AdminFacility {
   verifiedAt?: string | null
 }
 
-type AdminTab = 'verification' | 'users'
+type AdminTab = 'verification' | 'trustguard' | 'users'
 const ROLE_OPTIONS = ['DONOR', 'PATIENT', 'HOSPITAL_STAFF', 'HOSPITAL_ADMIN', 'BLOOD_BANK_STAFF', 'BLOOD_BANK_ADMIN', 'ADMIN']
 const STATUS_OPTIONS = ['ACTIVE', 'SUSPENDED', 'DEACTIVATED']
 const VERIFICATION_FILTERS = ['', 'PENDING', 'UNVERIFIED', 'VERIFIED', 'REJECTED', 'EXPIRED']
@@ -133,7 +134,8 @@ function UserRow({ account, selfId, onChanged }: { account: UserPublic; selfId: 
 export default function AdminConsole({ user }: { user: UserPublic }) {
   const canUsers = user.permissions.includes('users.manage')
   const canReview = user.permissions.includes('verifications.review')
-  const [tab, setTab] = useState<AdminTab>(canReview ? 'verification' : 'users')
+  const canTrustGuard = user.permissions.includes('flags.review')
+  const [tab, setTab] = useState<AdminTab>(canReview ? 'verification' : canTrustGuard ? 'trustguard' : 'users')
 
   const [verificationFilter, setVerificationFilter] = useState('PENDING')
   const [hospitals, setHospitals] = useState<AdminFacility[]>([])
@@ -209,7 +211,7 @@ export default function AdminConsole({ user }: { user: UserPublic }) {
     }
   }
 
-  if (!canUsers && !canReview) {
+  if (!canUsers && !canReview && !canTrustGuard) {
     return (
       <div className="sos-live">
         <div className="page-header">
@@ -222,7 +224,7 @@ export default function AdminConsole({ user }: { user: UserPublic }) {
         </div>
         <div className="state-box warn">
           <strong>You do not have admin access</strong>
-          This account lacks users.manage and verifications.review. The server would reject admin API requests from this account.
+          This account lacks users.manage, verifications.review and flags.review. The server would reject admin API requests from this account.
         </div>
       </div>
     )
@@ -234,7 +236,7 @@ export default function AdminConsole({ user }: { user: UserPublic }) {
         <div>
           <small>ADMINISTRATION · LIVE API</small>
           <h1>Admin console</h1>
-          <p>Facility verification and account administration from the API. Every decision is checked by the server and written to the audit log.</p>
+          <p>Facility verification, TrustGuard advisory review and account administration from the API. Every decision is checked by the server and written to the audit log.</p>
         </div>
         <span className="sos-badge live">Live API</span>
       </div>
@@ -243,6 +245,11 @@ export default function AdminConsole({ user }: { user: UserPublic }) {
         {canReview && (
           <button type="button" role="tab" aria-selected={tab === 'verification'} className={tab === 'verification' ? 'selected' : ''} onClick={() => setTab('verification')}>
             <ShieldCheck size={14} /> Facility verification
+          </button>
+        )}
+        {canTrustGuard && (
+          <button type="button" role="tab" aria-selected={tab === 'trustguard'} className={tab === 'trustguard' ? 'selected' : ''} onClick={() => setTab('trustguard')}>
+            <ShieldAlert size={14} /> TrustGuard AI
           </button>
         )}
         {canUsers && (
@@ -313,9 +320,11 @@ export default function AdminConsole({ user }: { user: UserPublic }) {
               </table>
             </div>
           )}
-          <p className="live-note">Missing APIs: TrustGuard flag review (flags.review permission exists) and audit log read (audit.read permission exists) are not implemented yet. No sample audit rows are shown here.</p>
+          <p className="live-note">Audit log read (audit.read permission exists) is not implemented yet. No sample audit rows are shown here. TrustGuard review now lives in the TrustGuard AI tab.</p>
         </div>
       )}
+
+      {tab === 'trustguard' && canTrustGuard && <TrustGuardPanel />}
 
       {tab === 'users' && canUsers && (
         <div className="live-card">

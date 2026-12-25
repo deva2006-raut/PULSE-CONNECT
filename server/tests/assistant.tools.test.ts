@@ -132,7 +132,7 @@ describe('default tool catalogue', () => {
 
   it('registers only read-only tools and no write tools', () => {
     expect(metadata.length).toBe(Object.keys(TOOL_PERMISSIONS).length)
-    expect(metadata.length).toBe(13)
+    expect(metadata.length).toBe(14)
     for (const tool of metadata) expect(tool.readOnly).toBe(true)
     for (const name of Object.keys(TOOL_PERMISSIONS)) {
       expect(registry.has(name)).toBe(true)
@@ -170,6 +170,6 @@ describe('default tool catalogue', () => {
     expect(agentHasPermission(AGENTS.admin, donor)).toBe(false)
     expect(agentHasPermission(AGENTS.admin, { userId: 'a', roles: ['ADMIN'], permissions: ['users.manage'] })).toBe(true)
     expect(agentHasPermission(AGENTS.general, { userId: 'x', roles: [], permissions: [] })).toBe(true)
-    expect(defaultToolMetadata().length).toBe(13)
+    expect(defaultToolMetadata().length).toBe(14)
   })
 })

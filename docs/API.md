@@ -50,6 +50,16 @@ Requires the `users.manage` permission (Super Admin by default) for user routes,
 - `PATCH /admin/users/:id/roles` — `{ roles: [roleCode, ...] }`. Replaces roles. Takes effect on the next request. Admins cannot change their own roles.
 - `POST /admin/hospitals/:id/staff` — `{ userId, staffRole? }`. Links an ACTIVE account as active staff of the hospital and assigns the `HOSPITAL_STAFF` role if it is missing. Returns `201 { staff }`. Admins only (`hospital_staff.manage`).
 
+- `GET /admin/trust-guard/overview` — aggregate flag counts by status/severity/rule, rule catalogue, review decision guide and last scan summary. Requires `flags.review`.
+- `GET /admin/trust-guard/rules` — TrustGuard rule catalogue with descriptions, windows and thresholds.
+- `POST /admin/trust-guard/scan` — run the five read-only detection rules, create deduplicated advisory `OPEN` flags and audit entries. Per-admin rate limit (default 5 per 5 min). Never bans, rejects SOS, changes inventory/sessions or makes clinical decisions.
+- `GET /admin/trust-guard/flags?status=&severity=&rule=&userId=&requestId=&limit=20&cursor=` — cursor-paginated review queue with safe flag explanations only.
+- `GET /admin/trust-guard/flags/:id` — flag detail with reasons, safe evidence, minimal subject summary (account id/status/created; request code/type/status/priority/created; no patient/contact details) and audit investigation history.
+- `POST /admin/trust-guard/flags/:id/review` — `{ decision: "START_REVIEW" | "ESCALATE" | "CONFIRM" | "CLEAR_FALSE_POSITIVE" | "REOPEN", notes }` (notes required, 3–600 chars). Updates only flag review fields and appends an audit row with previous/new status, decision and notes; invalid transition returns 409. No enforcement action exists.
+- `GET /admin/trust-guard/risk/:userId` — on-demand read-only advisory risk score with reasons and safe findings; creates no flags.
+
+All TrustGuard routes require authentication and `flags.review`; missing auth returns 401 and missing permission returns 403 before data access. Facility-scoped staff cannot access TrustGuard flags. Full rules, scoring, workflow and limits: [`TRUSTGUARD_AI.md`](TRUSTGUARD_AI.md).
+
 Seeded roles: `DONOR`, `PATIENT`, `HOSPITAL_STAFF`, `HOSPITAL_ADMIN`, `BLOOD_BANK_STAFF`, `BLOOD_BANK_ADMIN`, `ADMIN` (Super Admin). Permissions come from the database, never from the token claims or request body.
 
 ### Verification (`/verifications`) — pending
