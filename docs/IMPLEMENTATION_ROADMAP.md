@@ -207,9 +207,13 @@ External dependencies / blockers: no PostgreSQL/Docker → API/browser runtime, 
 Exit criteria status: real, tested rules and human-reviewed queue work through APIs and builds; automatic enforcement, auto-ban, SOS auto-rejection and clinical decisions are explicitly absent and tested; live runtime evidence remains blocked by environment.  
 Deferred to later work (not started): real-time notifications, Socket.IO, outbox delivery, BullMQ/Redis workers (previously listed under Milestone F).
 
-## 9. Milestone G — Network Intelligence and Command Center
+## 9. Milestone G — Predictive Intelligence (delivered)
 
-**Goal:** professional network analytics and a real admin operations view.
+**Delivered in Milestone G:** the Predictive Intelligence Engine and forecasting module. It was built inside the existing backend as `server/src/modules/analytics/*` (pure calculations, service, strict schemas, permission-protected router), with `/api/v1/analytics` APIs for overview, blood demand, inventory depletion, hospital demand, donor availability, emergency demand, forecast detail and authorized history. It adds a web Predictive Intelligence dashboard, an Android `/app/predictive` screen, three read-only PULSE AI tools (`get_predictive_overview`, `get_blood_demand_forecast`, `get_inventory_forecast`) and the docs `PREDICTIVE_INTELLIGENCE_ARCHITECTURE.md`, `FORECASTING_METHODS.md` and `PREDICTION_DATA_LIMITATIONS.md`. Forecasts are deterministic (`pulse-forecast-v1`), need 14 complete history days, mark insufficient data and missing inventory, use the existing `Prediction` model for snapshots, and never change operations. Snapshot: 183 DB-free server tests pass. Live PostgreSQL, browser and Android-device runtime checks remain blocked by environment.
+
+The command-centre items below remain planned and were **not** delivered in Milestone G.
+
+**Goal (remaining):** professional network analytics and a real admin operations view.
 
 Prerequisites: F for live events (basic read views can start after B), D for AI summaries.
 
@@ -228,6 +232,8 @@ Exit criteria: every widget shows real API data; non-admins get 403/404; reports
 ## 10. Milestone H — Predictive Analytics (TrustGuard delivered in Milestone F)
 
 **Goal:** honest prediction models. TrustGuard AI is no longer part of H; it was implemented as advisory human review in Milestone F.
+
+Status: the forecasting baseline was delivered ahead in **Milestone G** as an in-backend deterministic engine (`pulse-forecast-v1`), not an `ai-service` training pipeline. See [`PREDICTIVE_INTELLIGENCE_ARCHITECTURE.md`](PREDICTIVE_INTELLIGENCE_ARCHITECTURE.md) and [`FORECASTING_METHODS.md`](FORECASTING_METHODS.md). The remaining H items below (real training/evaluation on verified production data, model cards, drift metrics, a separate service) are still planned.
 
 Prerequisites: D (ai-service), data from existing tables; deferred jobs/realtime work is not required for the synthetic prediction baseline.
 

@@ -1,7 +1,9 @@
 import { z, type ZodType } from 'zod'
 import { env } from '../../config/env.ts'
+import { DEFAULT_HORIZON_DAYS } from '../analytics/constants.ts'
 import type { PrismaClient } from '../../generated/prisma/client.ts'
 import { AppError } from '../../lib/errors.ts'
+import { getAnalyticsOverview, getBloodDemandForecast, getInventoryForecast } from '../analytics/service.ts'
 import { getDonorProfile } from '../donors/service.ts'
 import { getHospitalDashboard, listAdminFacilities, listMyBloodBanks, listMyHospitals } from '../facilities/service.ts'
 import { getInventoryAlerts, getInventorySummary } from '../inventory/service.ts'
@@ -170,10 +172,14 @@ export const TOOL_PERMISSIONS: Record<string, string | null> = {
   get_authorized_user_summary: 'users.manage',
   get_trustguard_summary: 'flags.review',
   get_network_availability: 'transfers.manage',
+  get_predictive_overview: 'analytics.read',
+  get_blood_demand_forecast: 'analytics.read',
+  get_inventory_forecast: 'analytics.read',
 }
 
 const emptyInput = z.object({}).strict()
 const limitSchema = (max: number, fallback: number) => z.number().int().min(1).max(max).default(fallback)
+const numberSchema = (max: number, fallback: number) => z.number().int().min(1).max(max).default(fallback)
 
 const bloodGroupEnum = z.enum(['A_POS', 'A_NEG', 'B_POS', 'B_NEG', 'AB_POS', 'AB_NEG', 'O_POS', 'O_NEG', 'BOMBAY_HH', 'RH_NULL', 'RARE_PHENOTYPE', 'UNKNOWN'])
 const componentEnum = z.enum(['WHOLE_BLOOD', 'PACKED_RBC', 'PLATELETS', 'PLASMA', 'CRYOPRECIPITATE'])
@@ -628,6 +634,62 @@ export function createDefaultToolRegistry(
 
   registry.register(
     defineTool({
+      name: 'get_predictive_overview',
+      description:
+        'Return the authorized facility-scoped predictive overview: advisory shortages, inventory depletion attention, increasing-demand facilities, emergency trend and aggregate donor availability. Requires analytics.read. All forecasts are unvalidated, statistical and advisory only; no operational changes and no donor/patient details. PULSE AI cannot buy, reserve, discard, issue or transfer stock or change hospital operations.',
+      agent: 'network',
+      requiredPermission: TOOL_PERMISSIONS.get_predictive_overview!,
+      timeoutMs,
+      inputSchema: z
+        .object({
+          horizonDays: numberSchema(30, DEFAULT_HORIZON_DAYS),
+        })
+        .strict(),
+      handler: async (actor, input) => getAnalyticsOverview(client, actor, { horizonDays: input.horizonDays }),
+    }),
+  )
+
+  registry.register(
+    defineTool({
+      name: 'get_blood_demand_forecast',
+      description:
+        'Return an authorized blood-component demand forecast with observed history separated from forecast points, confidence, trend and advisory shortage signals. Requires analytics.read. Admins must supply hospitalId or bloodBankId; facility users are scoped to their own linked facility. Unvalidated statistical estimate only; not a guarantee of blood availability and not clinical advice.',
+      agent: 'network',
+      requiredPermission: TOOL_PERMISSIONS.get_blood_demand_forecast!,
+      timeoutMs,
+      inputSchema: z
+        .object({
+          horizonDays: numberSchema(30, DEFAULT_HORIZON_DAYS),
+          component: componentEnum.optional(),
+          bloodGroup: bloodGroupEnum.optional(),
+          hospitalId: z.string().uuid().optional(),
+          bloodBankId: z.string().uuid().optional(),
+        })
+        .strict(),
+      handler: async (actor, input) => getBloodDemandForecast(client, actor, input),
+    }),
+  )
+
+  registry.register(
+    defineTool({
+      name: 'get_inventory_forecast',
+      description:
+        'Return an authorized blood-bank inventory depletion and expiry forecast with replenishment urgency, confidence and advisory review levels. Requires analytics.read. Admins must supply bloodBankId; blood bank users are scoped to their own linked bank. Unvalidated statistical estimate only; no automatic purchase, reservation, discard, issue or transfer.',
+      agent: 'network',
+      requiredPermission: TOOL_PERMISSIONS.get_inventory_forecast!,
+      timeoutMs,
+      inputSchema: z
+        .object({
+          horizonDays: numberSchema(30, DEFAULT_HORIZON_DAYS),
+          bloodBankId: z.string().uuid().optional(),
+        })
+        .strict(),
+      handler: async (actor, input) => getInventoryForecast(client, actor, input),
+    }),
+  )
+
+  registry.register(
+    defineTool({
       name: 'get_network_availability',
       description: 'Return verified network facilities with aggregate cleared available units by component and blood group. Aggregates only; never a guarantee of availability or clinical suitability.',
       agent: 'network',
@@ -680,12 +742,16 @@ export function defaultToolMetadata(): ToolMetadata[] {
     agent: (name.includes('donor')
       ? 'donor'
       : name.includes('inventory') || name.includes('blood_bank')
-        ? 'blood_bank'
+        ? name.includes('forecast')
+          ? 'network'
+          : 'blood_bank'
         : name.includes('hospital')
-          ? 'hospital'
+          ? name.includes('demand')
+            ? 'network'
+            : 'hospital'
           : name.includes('facility') || name.includes('user_summary') || name.includes('trustguard')
             ? 'admin'
-            : name.includes('network') || name.includes('transfers')
+            : name.includes('network') || name.includes('transfers') || name.includes('predictive') || name.includes('demand_forecast')
               ? 'network'
               : name.includes('sos')
                 ? 'emergency'

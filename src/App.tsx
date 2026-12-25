@@ -3,7 +3,7 @@ import { AuthProvider, useAuth } from './auth/AuthContext.tsx'
 import AuthScreen from './features/auth/AuthScreen.tsx'
 import Landing from './features/landing/Landing.tsx'
 import AppShell from './layout/AppShell.tsx'
-import { canViewAdmin, canViewDonor, type AppView, type Navigate, type NavigateOptions } from './layout/navigation.ts'
+import { canViewAdmin, canViewDonor, canViewPredictive, type AppView, type Navigate, type NavigateOptions } from './layout/navigation.ts'
 import './App.css'
 
 type Screen = 'landing' | 'auth' | AppView
@@ -13,6 +13,7 @@ function canOpenView(user: Parameters<typeof canViewAdmin>[0] | null, view: AppV
   if (!user) return false
   if (view === 'admin') return canViewAdmin(user)
   if (view === 'donor') return canViewDonor(user)
+  if (view === 'predictive') return canViewPredictive(user)
   return true
 }
 

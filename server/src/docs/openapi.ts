@@ -84,7 +84,7 @@ export const openApiDocument = {
   openapi: '3.1.0',
   info: {
     title: 'PULSE CONNECT API',
-    version: '0.6.0',
+    version: '0.7.0',
     description:
       'Backend API for the PULSE CONNECT healthcare emergency and blood resource platform. ' +
       'Phase 2 adds health, readiness and documentation endpoints. ' +
@@ -110,7 +110,9 @@ export const openApiDocument = {
       'Milestone F adds TrustGuard AI: advisory security and fraud-intelligence rules on existing records, ' +
       'explainable risk scoring, an admin-only review queue under /admin/trust-guard (flags.review), human ' +
       'review decisions with notes and audit history, and a read-only aggregate summary tool for PULSE AI. ' +
-      'TrustGuard never bans accounts, rejects SOS requests, changes inventory or makes clinical decisions automatically.',
+      'TrustGuard never bans accounts, rejects SOS requests, changes inventory or makes clinical decisions automatically. ' +
+      'Milestone G adds Predictive Intelligence: deterministic statistical forecasting on existing records for blood demand, inventory depletion, hospital demand, emergency volume and aggregate donor availability. ' +
+      'Every route requires analytics.read and facility scope. Forecasts are unvalidated, advisory and never change inventory, requests, donors or users; recorded snapshots reuse the Prediction table.',
     license: { name: 'MIT' },
   },
   servers: [{ url: 'http://127.0.0.1:4000/api/v1', description: 'Local development' }],
@@ -130,6 +132,7 @@ export const openApiDocument = {
     { name: 'Donors', description: 'Own donor profile, availability, consents, donation history and digital donor card' },
     { name: 'Assistant', description: 'PULSE AI grounded multi-agent text assistant, conversation history, read-only tools and platform voice capability status' },
     { name: 'TrustGuard', description: 'Admin-only TrustGuard advisory security flags, explainable risk scoring, human review workflow and audit history' },
+    { name: 'Analytics', description: 'Facility-scoped Predictive Intelligence forecasts, explanations, recorded history and unvalidated advisory signals' },
   ],
   paths: {
     '/health': {
@@ -1363,6 +1366,114 @@ export const openApiDocument = {
         responses: { '200': ok('Risk assessment', '#/components/schemas/TrustGuardRiskResponse'), ...orgErrors },
       },
     },
+    '/analytics/overview': {
+      get: {
+        tags: ['Analytics'],
+        summary: 'Read the authorized predictive overview',
+        description: 'Requires analytics.read. Returns role-scoped overview counts, advisory shortage and inventory attention lists, increasing-demand facilities, aggregate donor availability trend and emergency early warning. Admin sees the platform network; hospital and blood bank staff see only their active linked facilities. Forecasts are unvalidated statistical estimates and never guarantee availability.',
+        security: bearerAuth,
+        parameters: [{ name: 'horizonDays', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 30, default: 7 } }],
+        responses: { '200': ok('Predictive overview', '#/components/schemas/AnalyticsOverviewResponse'), ...orgErrors },
+      },
+    },
+    '/analytics/blood-demand': {
+      get: {
+        tags: ['Analytics'],
+        summary: 'Forecast blood-component demand with history and explanation',
+        description: 'Requires analytics.read. Hospital scope uses non-cancelled, non-duplicate BloodRequest units; blood bank scope uses reservation demand and own recorded stock. Admin must select hospitalId or bloodBankId; staff default to their own linked facility and cannot request another facility. Insufficient history returns INSUFFICIENT_DATA with no fabricated forecast.',
+        security: bearerAuth,
+        parameters: [
+          { name: 'horizonDays', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 30, default: 7 } },
+          { name: 'component', in: 'query', schema: { type: 'string', enum: ['WHOLE_BLOOD', 'PACKED_RBC', 'PLATELETS', 'PLASMA', 'CRYOPRECIPITATE'] } },
+          { name: 'bloodGroup', in: 'query', schema: { type: 'string', enum: ['A_POS', 'A_NEG', 'B_POS', 'B_NEG', 'AB_POS', 'AB_NEG', 'O_POS', 'O_NEG', 'BOMBAY_HH', 'RH_NULL', 'RARE_PHENOTYPE', 'UNKNOWN'] } },
+          { name: 'hospitalId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+          { name: 'bloodBankId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        ],
+        responses: { '200': ok('Blood demand forecast', '#/components/schemas/AnalyticsForecastResponse'), ...orgErrors },
+      },
+    },
+    '/analytics/inventory': {
+      get: {
+        tags: ['Analytics'],
+        summary: 'Forecast inventory depletion and expiry for an authorized blood bank',
+        description: 'Requires analytics.read and blood bank scope. Predicts depletion from fulfilled reservation usage and current cleared available stock, lists expiry buckets and advisory review levels. Missing inventory rows return MISSING_INVENTORY_DATA; no purchase, reservation, discard, issue or transfer occurs.',
+        security: bearerAuth,
+        parameters: [
+          { name: 'horizonDays', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 30, default: 7 } },
+          { name: 'component', in: 'query', schema: { type: 'string', enum: ['WHOLE_BLOOD', 'PACKED_RBC', 'PLATELETS', 'PLASMA', 'CRYOPRECIPITATE'] } },
+          { name: 'bloodGroup', in: 'query', schema: { type: 'string', enum: ['A_POS', 'A_NEG', 'B_POS', 'B_NEG', 'AB_POS', 'AB_NEG', 'O_POS', 'O_NEG', 'BOMBAY_HH', 'RH_NULL', 'RARE_PHENOTYPE', 'UNKNOWN'] } },
+          { name: 'hospitalId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+          { name: 'bloodBankId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        ],
+        responses: { '200': ok('Inventory depletion forecast', '#/components/schemas/AnalyticsForecastResponse'), ...orgErrors },
+      },
+    },
+    '/analytics/hospital-demand': {
+      get: {
+        tags: ['Analytics'],
+        summary: 'Forecast hospital request volume and blood-unit demand',
+        description: 'Requires analytics.read and hospital scope. Returns observed history and separate forecast points for request volume and requested units, an increasing-demand pattern, and an advisory shortage signal from the hospital own historical unmet demand only. No blood bank stock is exposed to hospital staff.',
+        security: bearerAuth,
+        parameters: [
+          { name: 'horizonDays', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 30, default: 7 } },
+          { name: 'component', in: 'query', schema: { type: 'string', enum: ['WHOLE_BLOOD', 'PACKED_RBC', 'PLATELETS', 'PLASMA', 'CRYOPRECIPITATE'] } },
+          { name: 'bloodGroup', in: 'query', schema: { type: 'string', enum: ['A_POS', 'A_NEG', 'B_POS', 'B_NEG', 'AB_POS', 'AB_NEG', 'O_POS', 'O_NEG', 'BOMBAY_HH', 'RH_NULL', 'RARE_PHENOTYPE', 'UNKNOWN'] } },
+          { name: 'hospitalId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+          { name: 'bloodBankId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        ],
+        responses: { '200': ok('Hospital demand forecast', '#/components/schemas/AnalyticsForecastResponse'), ...orgErrors },
+      },
+    },
+    '/analytics/donor-availability': {
+      get: {
+        tags: ['Analytics'],
+        summary: 'Read aggregate donor availability trends for the authorized scope',
+        description: 'Requires analytics.read. Returns network-level or facility-scoped aggregate response counts, acceptance rate, completed donation units, forecasted accepted responses and possible supply gaps. Never returns donor IDs, contact, location or clinical eligibility.',
+        security: bearerAuth,
+        parameters: [{ name: 'horizonDays', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 30, default: 7 } }, { name: 'hospitalId', in: 'query', schema: { type: 'string', format: 'uuid' } }, { name: 'bloodBankId', in: 'query', schema: { type: 'string', format: 'uuid' } }],
+        responses: { '200': ok('Donor availability trend', '#/components/schemas/AnalyticsForecastResponse'), ...orgErrors },
+      },
+    },
+    '/analytics/emergency-demand': {
+      get: {
+        tags: ['Analytics'],
+        summary: 'Read SOS and request volume early-warning trend',
+        description: 'Requires analytics.read. Compares recent 7-day request activity with the prior 7 days and returns an advisory warning level with observed history and forecast points. Duplicate-suspect requests are excluded; cancelled requests remain activity counts. Never classifies an emergency or changes request priority.',
+        security: bearerAuth,
+        parameters: [{ name: 'horizonDays', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 30, default: 7 } }, { name: 'hospitalId', in: 'query', schema: { type: 'string', format: 'uuid' } }, { name: 'bloodBankId', in: 'query', schema: { type: 'string', format: 'uuid' } }],
+        responses: { '200': ok('Emergency demand trend', '#/components/schemas/AnalyticsForecastResponse'), ...orgErrors },
+      },
+    },
+    '/analytics/history': {
+      get: {
+        tags: ['Analytics'],
+        summary: 'List authorized recorded forecast snapshots',
+        description: 'Requires analytics.read. Admin sees all recorded Prediction rows; staff see only snapshots stored under their linked hospital or blood bank scope. Invalid stored rows are skipped and counted; stale rows older than 24 hours are labelled.',
+        security: bearerAuth,
+        parameters: [{ name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50, default: 20 } }, { name: 'forecastType', in: 'query', schema: { type: 'string', enum: ['BLOOD_DEMAND', 'INVENTORY_DEPLETION', 'HOSPITAL_DEMAND', 'EMERGENCY_DEMAND', 'DONOR_AVAILABILITY'] } }],
+        responses: { '200': ok('Forecast history', '#/components/schemas/AnalyticsHistoryResponse'), ...orgErrors },
+      },
+    },
+    '/analytics/forecasts': {
+      post: {
+        tags: ['Analytics'],
+        summary: 'Record an advisory forecast snapshot in Prediction history',
+        description: 'Requires analytics.read and facility scope. Computes one deterministic advisory forecast and stores only a Prediction row plus a FORECAST_SNAPSHOT_CREATED audit entry. Extra body fields are rejected. Insufficient history returns 409 CONFLICT. No operational table is changed and no enforcement action exists.',
+        security: bearerAuth,
+        requestBody: requestBody('#/components/schemas/AnalyticsSnapshotRequest'),
+        responses: { '201': ok('Forecast snapshot recorded', '#/components/schemas/AnalyticsForecastDetailResponse'), ...orgErrors },
+      },
+    },
+    '/analytics/forecasts/{id}': {
+      get: {
+        tags: ['Analytics'],
+        summary: 'Read one recorded forecast with explanation and validation state',
+        description: 'Requires analytics.read and scope access. Returns the stored forecast, signals, limitations and stale warning. Invalid or incomplete stored data returns 422 VALIDATION_ERROR; forecasts outside the caller scope return 404.',
+        security: bearerAuth,
+        parameters: [pathId],
+        responses: { '200': ok('Forecast detail', '#/components/schemas/AnalyticsForecastDetailResponse'), ...orgErrors, '422': { $ref: '#/components/responses/ValidationError' } },
+      },
+    },
   },
   components: {
     securitySchemes: {
@@ -2175,6 +2286,66 @@ export const openApiDocument = {
       TrustGuardOverviewResponse: { type: 'object', required: ['overview'], properties: { overview: { type: 'object', additionalProperties: true } } },
       TrustGuardRulesResponse: { type: 'object', required: ['rules'], properties: { rules: { type: 'array', items: { type: 'object', additionalProperties: true } } } },
       TrustGuardRiskResponse: { type: 'object', required: ['risk'], properties: { risk: { type: 'object', additionalProperties: true } } },
+      AnalyticsForecast: {
+        type: 'object',
+        required: ['forecastType', 'horizonDays', 'generatedAt', 'modelVersion', 'algorithm', 'validationStatus', 'advisoryOnly', 'automaticAction', 'sufficient', 'dataStatus'],
+        properties: {
+          forecastType: { type: 'string', enum: ['BLOOD_DEMAND', 'INVENTORY_DEPLETION', 'HOSPITAL_DEMAND', 'EMERGENCY_DEMAND', 'DONOR_AVAILABILITY'] },
+          facility: { type: 'object', additionalProperties: true },
+          facilityId: { type: ['string', 'null'] },
+          facilityName: { type: ['string', 'null'] },
+          scope: {},
+          horizonDays: { type: 'integer', minimum: 1, maximum: 30 },
+          generatedAt: { type: 'string', format: 'date-time' },
+          modelVersion: { type: 'string', example: 'pulse-forecast-v1' },
+          algorithm: { type: 'string', example: 'damped-recent-moving-average-v1' },
+          validationStatus: { type: 'string', const: 'UNVALIDATED' },
+          advisoryOnly: { type: 'boolean', const: true },
+          automaticAction: { type: 'string', const: 'NONE' },
+          humanApprovalRequired: { type: 'boolean', const: true },
+          sufficient: { type: 'boolean' },
+          dataStatus: { type: 'string', enum: ['SUFFICIENT', 'INSUFFICIENT_DATA', 'MISSING_INVENTORY_DATA'] },
+          confidence: { type: ['number', 'null'] },
+          confidenceLevel: { type: 'string', enum: ['NONE', 'LOW', 'MODERATE', 'HIGH'] },
+          predictedUnits: { type: ['number', 'null'] },
+          shortageRisk: { type: ['number', 'null'] },
+          urgency: { type: ['string', 'null'] },
+          summary: { type: 'object', additionalProperties: true },
+          items: { type: 'array', items: { type: 'object', additionalProperties: true } },
+          history: { type: 'array', items: { type: 'object', properties: { date: { type: 'string' }, value: { type: 'number' } } } },
+          forecast: { type: 'array', items: { type: 'object', properties: { date: { type: 'string' }, value: { type: 'number' } } } },
+          signals: { type: 'array', items: { type: 'string' } },
+          limitations: { type: 'array', items: { type: 'string' } },
+          recommendations: { type: 'array', items: { type: 'string' } },
+          stale: { type: 'boolean' },
+          staleWarning: { type: ['string', 'null'] },
+        },
+        additionalProperties: true,
+      },
+      AnalyticsOverviewResponse: { type: 'object', required: ['overview'], properties: { overview: { $ref: '#/components/schemas/AnalyticsForecast' } } },
+      AnalyticsForecastResponse: { type: 'object', required: ['forecast'], properties: { forecast: { $ref: '#/components/schemas/AnalyticsForecast' } } },
+      AnalyticsForecastDetailResponse: {
+        type: 'object',
+        required: ['forecast', 'explanation'],
+        properties: {
+          forecast: { $ref: '#/components/schemas/AnalyticsForecast' },
+          explanation: { type: 'object', required: ['summary', 'signals', 'limitations', 'validationStatus'], properties: { summary: { type: 'string' }, signals: { type: 'array', items: { type: 'string' } }, limitations: { type: 'array', items: { type: 'string' } }, metric: { type: 'string' }, confidenceLevel: { type: 'string' }, validationStatus: { type: 'string', const: 'UNVALIDATED' } } },
+        },
+      },
+      AnalyticsHistoryResponse: { type: 'object', required: ['history'], properties: { history: { type: 'object', required: ['items', 'count', 'skippedInvalidCount', 'staleCount'], properties: { generatedAt: { type: 'string', format: 'date-time' }, items: { type: 'array', items: { $ref: '#/components/schemas/AnalyticsForecast' } }, count: { type: 'integer' }, limit: { type: 'integer' }, skippedInvalidCount: { type: 'integer' }, staleCount: { type: 'integer' }, validationStatus: { type: 'string', const: 'UNVALIDATED' }, advisoryOnly: { type: 'boolean', const: true } }, additionalProperties: true } } },
+      AnalyticsSnapshotRequest: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['forecastType'],
+        properties: {
+          forecastType: { type: 'string', enum: ['BLOOD_DEMAND', 'INVENTORY_DEPLETION', 'HOSPITAL_DEMAND', 'EMERGENCY_DEMAND', 'DONOR_AVAILABILITY'] },
+          horizonDays: { type: 'integer', minimum: 1, maximum: 30, default: 7 },
+          component: { type: 'string', enum: ['WHOLE_BLOOD', 'PACKED_RBC', 'PLATELETS', 'PLASMA', 'CRYOPRECIPITATE'] },
+          bloodGroup: { type: 'string', enum: ['A_POS', 'A_NEG', 'B_POS', 'B_NEG', 'AB_POS', 'AB_NEG', 'O_POS', 'O_NEG', 'BOMBAY_HH', 'RH_NULL', 'RARE_PHENOTYPE', 'UNKNOWN'] },
+          hospitalId: { type: 'string', format: 'uuid' },
+          bloodBankId: { type: 'string', format: 'uuid' },
+        },
+      },
       ErrorResponse: {
         type: 'object',
         required: ['error'],

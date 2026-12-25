@@ -371,6 +371,100 @@ function renderNetworkAvailability(data: Data): string {
   return lines.join('\n')
 }
 
+function renderPredictiveOverview(data: Data): string {
+  const totals = asRecord(data.totals)
+  const warnings = asArray(data.shortageWarnings)
+  const attention = asArray(data.inventoryAttention)
+  const increasing = asArray(data.increasingDemandFacilities)
+  const emergency = asRecord(data.emergency)
+  const donor = asRecord(data.donorAvailability)
+  const lines = [
+    `Predictive overview (UNVALIDATED advisory statistical forecasts, horizon ${asNumber(data.horizonDays)} days):`,
+    `- Facilities in scope: ${asNumber(totals.facilitiesInScope)} · forecasted: ${asNumber(totals.facilitiesForecasted)} · insufficient history: ${asNumber(totals.facilitiesWithInsufficientData)}`,
+  ]
+  if (warnings.length === 0) lines.push('- Possible component shortages: no signal in the current forecast window.')
+  else {
+    lines.push('Possible component shortages (advisory only, not a guarantee):')
+    for (const item of warnings.slice(0, 6)) {
+      lines.push(
+        `- ${asString(item.facilityName)} · ${asString(item.component)}${asString(item.bloodGroup) ? ` ${asString(item.bloodGroup)}` : ''} · predicted ${asNumber(item.predictedUnits)} unit(s) · risk signal ${asNumber(item.shortageRisk)} · confidence ${asNumber(item.confidence)} (${asString(item.confidenceLevel)}) · ${asString(item.urgency)}`,
+      )
+    }
+  }
+  if (attention.length === 0) lines.push('- Inventory depletion attention: no medium/high urgency signal.')
+  else {
+    lines.push('Inventory may need attention (advisory review only):')
+    for (const item of attention.slice(0, 6)) {
+      lines.push(
+        `- ${asString(item.facilityName)} · ${asString(item.componentName ?? item.component)} · usable ${asNumber(item.usableUnits)} · projected remaining ${asNumber(item.projectedRemainingUnits)} · days to depletion ${item.daysUntilDepletion === null ? 'not estimated' : asNumber(item.daysUntilDepletion)} · expiry within 7 days ${asNumber(item.expiringWithin7Days)} · ${asString(item.urgency)}`,
+      )
+    }
+  }
+  if (increasing.length === 0) lines.push('- Facilities with increasing demand pattern: none in the current window.')
+  else {
+    lines.push('Facilities showing increasing demand:')
+    for (const item of increasing.slice(0, 6)) {
+      lines.push(
+        `- ${asString(item.name)} (${asString(item.kind)}) · trend ${asString(item.trendDirection)} · predicted ${asNumber(item.predictedUnits)} unit(s) over horizon · confidence ${asNumber(item.confidence)} (${asString(item.confidenceLevel)})`,
+      )
+    }
+  }
+  lines.push(
+    `- Emergency activity: ${asString(emergency.warningLevel)} · recent 7 days ${asNumber(emergency.recent7Requests)} vs prior ${asNumber(emergency.previous7Requests)} request(s). Early warning only; priority is never changed.`,
+  )
+  lines.push(
+    `- Donor availability (aggregates only): trend ${asString(donor.trend)} · acceptance rate ${donor.acceptanceRate === null ? 'not estimated' : asNumber(donor.acceptanceRate)} · potential supply gap ${donor.potentialSupplyGap === true ? 'signal detected' : donor.potentialSupplyGap === false ? 'not detected' : 'not assessed'} · responses ${asNumber(donor.totalResponses)}`,
+  )
+  const limits = stringList(data.limitations)
+  if (limits.length > 0) lines.push(`- Limitations: ${limits.slice(0, 2).join(' ')}`)
+  lines.push('No patient or donor identity is included. No inventory or hospital action was taken.')
+  return lines.join('\n')
+}
+
+function renderBloodDemandForecast(data: Data): string {
+  const facility = asRecord(data.facility)
+  const summary = asRecord(data.summary)
+  const items = asArray(data.items)
+  const lines = [
+    `Blood demand forecast (UNVALIDATED advisory estimate, horizon ${asNumber(data.horizonDays)} days): ${asString(facility.name)}`,
+    `- Sufficient history: ${data.sufficient === true ? 'yes' : 'no'} · predicted total ${summary.predictedUnits === null ? 'not estimated (insufficient data)' : asNumber(summary.predictedUnits)} unit(s) · confidence ${asNumber(data.confidence)} (${asString(data.confidenceLevel)})`,
+  ]
+  for (const item of items.slice(0, 8)) {
+    lines.push(
+      `- ${asString(item.componentName ?? item.component)}${asString(item.bloodGroup) ? ` ${asString(item.bloodGroup)}` : ''}: ${item.sufficient === false ? 'insufficient data; no forecast' : `${asNumber(item.predictedUnits)} unit(s)`} · ${asString(item.status)} · confidence ${asNumber(item.confidence)} (${asString(item.confidenceLevel)})`,
+    )
+  }
+  const limits = stringList(data.limitations)
+  if (limits.length > 0) lines.push(`- Limitations: ${limits.slice(0, 2).join(' ')}`)
+  lines.push('History and forecast are separate. Availability is not guaranteed; this is not clinical advice.')
+  return lines.join('\n')
+}
+
+function renderInventoryForecast(data: Data): string {
+  const facility = asRecord(data.facility)
+  const summary = asRecord(data.summary)
+  const items = asArray(data.items)
+  const lines = [
+    `Inventory depletion forecast (UNVALIDATED advisory estimate, horizon ${asNumber(data.horizonDays)} days): ${asString(facility.name)}`,
+  ]
+  if (data.missingInventoryData === true) {
+    lines.push('- MISSING_INVENTORY_DATA: no inventory units are recorded. No stock figures were invented.')
+  } else {
+    lines.push(
+      `- Usable units ${asNumber(summary.totalUsableUnits)} · expiring within 7 days ${asNumber(summary.expiringWithin7Days)} · attention items ${asNumber(summary.attentionCount)} · highest urgency ${asString(summary.highestUrgency)}`,
+    )
+    for (const item of items.slice(0, 8)) {
+      lines.push(
+        `- ${asString(item.componentName ?? item.component)}${asString(item.bloodGroup) ? ` ${asString(item.bloodGroup)}` : ''}: usable ${asNumber(item.usableUnits)} · projected remaining ${item.projectedRemainingUnits === null ? 'not estimated' : asNumber(item.projectedRemainingUnits)} · days to depletion ${item.daysUntilDepletion === null ? 'not estimated' : asNumber(item.daysUntilDepletion)} · ${asString(item.urgency)}`,
+      )
+    }
+  }
+  const limits = stringList(data.limitations)
+  if (limits.length > 0) lines.push(`- Limitations: ${limits.slice(0, 2).join(' ')}`)
+  lines.push('Advisory only. PULSE AI cannot purchase, reserve, discard, issue or transfer inventory; authorised staff decide and confirm every action.')
+  return lines.join('\n')
+}
+
 function renderProfile(data: Data): string {
   const roles = stringList(data.roles)
   return [
@@ -416,6 +510,12 @@ function renderToolData(tool: string, data: Data, intent: string): string {
       return renderNetworkAvailability(data)
     case 'get_my_profile':
       return renderProfile(data)
+    case 'get_predictive_overview':
+      return renderPredictiveOverview(data)
+    case 'get_blood_demand_forecast':
+      return renderBloodDemandForecast(data)
+    case 'get_inventory_forecast':
+      return renderInventoryForecast(data)
     default:
       return TXT.en.fallback
   }

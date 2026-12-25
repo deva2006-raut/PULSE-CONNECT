@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import {
-  ArrowRight, Bell, Bot, Building2, Droplets, LayoutDashboard, Menu, Moon, ShieldCheck, Sun, UsersRound, X,
+  ArrowRight, Bell, Bot, Building2, Droplets, LayoutDashboard, Menu, Moon, ShieldCheck, Sun, TrendingUp, UsersRound, X,
 } from 'lucide-react'
 import type { UserPublic } from '../api/client.ts'
 import { label } from '../api/format.ts'
@@ -11,8 +11,9 @@ import DonorProfileLive from '../features/donor/DonorProfileLive.tsx'
 import HospitalsLive from '../features/directory/HospitalsLive.tsx'
 import AdminConsole from '../features/admin/AdminConsole.tsx'
 import AssistantLive from '../features/assistant/AssistantLive.tsx'
+import PredictiveIntelligenceLive from '../features/analytics/PredictiveIntelligenceLive.tsx'
 import AccountLive from '../features/account/AccountLive.tsx'
-import { canViewAdmin, canViewDonor, type AppView, type Navigate } from './navigation.ts'
+import { canViewAdmin, canViewDonor, canViewPredictive, type AppView, type Navigate } from './navigation.ts'
 import './live.css'
 
 function initials(name: string): string {
@@ -51,6 +52,7 @@ export default function AppShell({
     { id: 'facilities' as AppView, label: 'Hospitals & blood banks', icon: Building2 },
     { id: 'directory' as AppView, label: 'Verified hospitals', icon: Building2 },
     ...(canViewAdmin(user) ? [{ id: 'admin' as AppView, label: 'Admin console', icon: ShieldCheck }] : []),
+    ...(canViewPredictive(user) ? [{ id: 'predictive' as AppView, label: 'Predictive intelligence', icon: TrendingUp }] : []),
     { id: 'assistant' as AppView, label: 'PULSE AI', icon: Bot },
     { id: 'account' as AppView, label: 'Account & sessions', icon: UsersRound },
   ]
@@ -149,6 +151,7 @@ export default function AppShell({
           {view === 'facilities' && <OrgLive user={user} />}
           {view === 'directory' && <HospitalsLive />}
           {view === 'admin' && <AdminConsole user={user} />}
+          {view === 'predictive' && <PredictiveIntelligenceLive user={user} />}
           {view === 'assistant' && <AssistantLive user={user} onNavigate={onNavigate} />}
           {view === 'account' && <AccountLive user={user} />}
         </div>

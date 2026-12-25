@@ -471,10 +471,10 @@ describe('PULSE AI TrustGuard integration is read-only and permission-gated', ()
   const patientActor: AssistantActor = { userId: TG_IDS.userA, roles: ['PATIENT'], permissions: ['requests.create'] }
 
   it('registers one extra read-only tool and gates it behind flags.review', async () => {
-    expect(Object.keys(TOOL_PERMISSIONS)).toHaveLength(14)
+    expect(Object.keys(TOOL_PERMISSIONS)).toHaveLength(17)
     expect(TOOL_PERMISSIONS.get_trustguard_summary).toBe('flags.review')
     expect(AGENTS.admin.allowedTools).toContain('get_trustguard_summary')
-    expect(defaultToolMetadata()).toHaveLength(14)
+    expect(defaultToolMetadata()).toHaveLength(17)
     expect(defaultToolMetadata().find(tool => tool.name === 'get_trustguard_summary')?.agent).toBe('admin')
 
     const tg = createFakeTrustGuardClient(defaultRuleSeed())

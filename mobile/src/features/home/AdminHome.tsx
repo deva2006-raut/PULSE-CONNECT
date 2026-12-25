@@ -101,6 +101,22 @@ export default function AdminHome() {
                 <Ionicons name="chevron-forward" size={17} color={c.textMuted} />
               </View>
             </Card>
+            {hasPermission('analytics.read') ? (
+              <Card onPress={() => router.push('/app/predictive')} padding={14} accessibilityLabel="Open predictive intelligence overview">
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 11 }}>
+                  <View style={{ width: 38, height: 38, borderRadius: 11, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+                    <Ionicons name="analytics-outline" size={19} color={c.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <AppText variant="bodyStrong">Predictive intelligence</AppText>
+                    <AppText variant="caption" color="muted" style={{ marginTop: 2 }}>
+                      Advisory demand, depletion and shortage forecasts. Unvalidated; no automatic action.
+                    </AppText>
+                  </View>
+                  <Ionicons name="chevron-forward" size={22} color={c.textMuted} />
+                </View>
+              </Card>
+            ) : null}
             {hasPermission('flags.review') ? (
               <Card onPress={() => router.push('/app/trustguard')} padding={14} accessibilityLabel="Open TrustGuard AI review queue">
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 11 }}>

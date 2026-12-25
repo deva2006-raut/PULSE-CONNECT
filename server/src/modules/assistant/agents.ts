@@ -53,11 +53,18 @@ export const AGENTS: Record<AgentId, AgentDefinition> = {
   network: {
     id: 'network',
     code: 'E',
-    name: 'Network Intelligence Agent',
-    description: 'Summarizes verified network facilities and aggregate component availability, including data gaps.',
-    allowedTools: ['get_network_availability', 'get_verified_hospitals', 'get_my_transfers'],
+    name: 'Network & Predictive Intelligence Agent',
+    description: 'Summarizes verified network facilities and aggregate availability, plus read-only predictive forecasts with confidence, limitations and data gaps.',
+    allowedTools: [
+      'get_network_availability',
+      'get_verified_hospitals',
+      'get_my_transfers',
+      'get_predictive_overview',
+      'get_blood_demand_forecast',
+      'get_inventory_forecast',
+    ],
     defaultTool: 'get_network_availability',
-    requiredPermissions: ['transfers.manage'],
+    requiredPermissions: ['transfers.manage', 'analytics.read'],
   },
   admin: {
     id: 'admin',
@@ -145,6 +152,12 @@ const WRITE_INTENTS: Array<{ pattern: RegExp; target: string; label: string; des
     target: 'admin',
     label: 'Open the TrustGuard review queue',
     description: 'TrustGuard review decisions need an authorised reviewer, notes and an audit entry. PULSE AI cannot decide flags.',
+  },
+  {
+    pattern: /\b(restock|auto[- ]?(reserve|discard|transfer|issue|adjust)|purchase (blood|units?|stock)|procure (blood|units?|stock)|place (a |an )?(purchase |stock )?order)\b/i,
+    target: 'inventory',
+    label: 'Open inventory planning',
+    description: 'Forecasts and recommendations are advisory. PULSE AI cannot purchase, reserve, discard, issue or transfer stock; authorised staff decide and confirm every inventory action.',
   },
 ]
 
@@ -239,6 +252,20 @@ export function routeMessage(
     return finish('donor', 'donor_profile', pickTool('donor', 'get_my_donor_profile', {}, allowed), 0.85)
   }
 
+  // 4b. Predictive Intelligence (read-only, analytics.read; always labelled unvalidated).
+  const predictiveIntent =
+    /\b(predict|predictive|forecast|forecasts|forecasted|depletion|expected demand|demand trend|demand forecast|increasing demand|early[- ]warning|donor (availability|response) trend|supply gap|replenishment (planner|planning|urgency|recommendation)|projected (demand|usage|stock)|unusual (increase|rise) in (sos|requests?|emergency))\b/i.test(lower) ||
+    /\bwhich (blood )?(components?|inventory|stock|facilit(y|ies))\b[^.?]{0,55}\b(shortage|shortages|may face|may need attention|need attention|depletion|increasing demand)\b/i.test(lower) ||
+    /\b(what|which)\b[^.?]{0,40}\b(expected|forecast|future)\b[^.?]{0,30}\b(demand|need|shortage|trend)\b/i.test(lower) ||
+    /\b(expected demand trend|blood components? (that )?may (face|have) shortages?)\b/i.test(lower)
+  if (predictiveIntent) {
+    const calls = pickTool('network', 'get_predictive_overview', { horizonDays: 7 }, allowed)
+    const result = finish('network', 'predictive_overview', calls, 0.9)
+    // A forecast question without analytics.read must return the permission boundary, not fallback data.
+    if (calls.length === 0) return { ...result, permissionGap: true }
+    return result
+  }
+
   // 5. Blood bank inventory and alerts.
   if (/\b(inventory|stock|low stock|low inventory|out of stock|stock alerts?|blood bank alerts?|reservations?|expir(y|ing|ed)|threshold|shortage|available blood|units? (left|available)|which blood (groups?|components?))\b|(स्टॉक|इन्व्हेंटरी|शिल्लक|रक्तपेढी|संग्रह|साठा)/iu.test(lower)) {
     if (/\b(low|alert|alerts|shortage|expir|threshold|near expiry|critical)\b|(कमी|अलर्ट|शिल्लक|संपणार)/iu.test(lower)) {
@@ -312,6 +339,7 @@ export function suggestedPrompts(actor: AssistantActor): string[] {
   if (actor.permissions.includes('verifications.review')) prompts.push('Show facilities waiting for verification')
   if (actor.permissions.includes('users.manage')) prompts.push('Summarize user accounts by role and status')
   if (actor.permissions.includes('flags.review')) prompts.push('Show the TrustGuard flag summary')
+  if (actor.permissions.includes('analytics.read')) prompts.push('Which blood components may face shortages?')
   if (!actor.permissions.includes('requests.create')) prompts.push('Can you help me find a verified hospital?')
   prompts.push('What can PULSE AI help with?')
   return [...new Set(prompts)].slice(0, 6)

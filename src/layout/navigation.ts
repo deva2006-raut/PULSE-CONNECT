@@ -7,6 +7,7 @@ export type AppView =
   | 'facilities'
   | 'directory'
   | 'admin'
+  | 'predictive'
   | 'assistant'
   | 'account'
 
@@ -27,6 +28,10 @@ export function canViewAdmin(user: UserPublic): boolean {
 
 export function canViewDonor(user: UserPublic): boolean {
   return user.roles.includes('DONOR') && hasPermission(user, 'donors.manage.self')
+}
+
+export function canViewPredictive(user: UserPublic): boolean {
+  return hasPermission(user, 'analytics.read')
 }
 
 export function canViewFacilities(user: UserPublic): boolean {

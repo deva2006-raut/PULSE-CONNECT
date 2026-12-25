@@ -144,7 +144,8 @@ export default function HospitalHome() {
                   { label: 'Transfer tracking', text: 'Incoming and outgoing blood units', icon: 'swap-horizontal-outline', href: '/app/transfers' as const },
                   { label: 'Request queue', text: 'All SOS requests for this hospital', icon: 'list-outline', href: '/app/requests' as const },
                   { label: 'Verified network', text: 'Hospitals and blood banks', icon: 'business-outline', href: '/app/discover' as const },
-                ] as Array<{ label: string; text: string; icon: IoniconName; href: '/app/transfers' | '/app/requests' | '/app/discover' }>
+                  { label: 'Predictive intelligence', text: 'Advisory demand and shortage forecasts', icon: 'analytics-outline', href: '/app/predictive' as const },
+                ] as Array<{ label: string; text: string; icon: IoniconName; href: '/app/transfers' | '/app/requests' | '/app/discover' | '/app/predictive' }>
               ).map(item => (
                 <Card key={item.label} onPress={() => router.push(item.href)} style={{ flex: 1, minWidth: 150 }} padding={14}>
                   <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center', marginBottom: 9 }}>

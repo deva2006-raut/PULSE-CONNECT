@@ -10,6 +10,7 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.ts'
 import { requestId } from './middleware/requestId.ts'
 import type { AuthRateLimitOptions } from './middleware/rateLimit.ts'
 import { createAdminRouter } from './modules/admin/router.ts'
+import { createAnalyticsRouter } from './modules/analytics/router.ts'
 import { createAssistantRouter } from './modules/assistant/router.ts'
 import { createAuthRouter } from './modules/auth/router.ts'
 import { createBloodBanksRouter } from './modules/bloodbanks/router.ts'
@@ -87,6 +88,7 @@ export function createApp(options: AppOptions = {}): Express {
       ...(options.trustGuardRateLimit !== undefined ? { rateLimit: options.trustGuardRateLimit } : {}),
     }),
   )
+  app.use('/api/v1/analytics', createAnalyticsRouter({ client }))
   app.use('/api/v1/requests', createRequestsRouter({ client, rateLimit: options.requestRateLimit }))
   app.use('/api/v1/matches', createMatchesRouter({ client }))
   app.use('/api/v1/donors', createDonorsRouter({ client }))

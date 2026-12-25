@@ -77,6 +77,7 @@ const ROLES: ReadonlyArray<{
       'inventory.read',
       'transfers.manage',
       'donations.manage',
+      'analytics.read',
     ],
   },
   {
@@ -93,6 +94,7 @@ const ROLES: ReadonlyArray<{
       'inventory.read',
       'transfers.manage',
       'donations.manage',
+      'analytics.read',
     ],
   },
   {
@@ -105,6 +107,7 @@ const ROLES: ReadonlyArray<{
       'inventory.manage',
       'transfers.manage',
       'donations.manage',
+      'analytics.read',
     ],
   },
   {
@@ -118,6 +121,7 @@ const ROLES: ReadonlyArray<{
       'inventory.manage',
       'transfers.manage',
       'donations.manage',
+      'analytics.read',
     ],
   },
   {

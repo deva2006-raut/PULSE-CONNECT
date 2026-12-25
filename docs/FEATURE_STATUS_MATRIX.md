@@ -112,15 +112,31 @@ Scope: status verified from the repository code, tests, OpenAPI file, mobile sou
 | Notification outbox and delivery adapters | PARTIALLY IMPLEMENTED | `Notification` rows created as `QUEUED`; `Notification`/`PushDevice` models exist | No sender, retry worker, provider adapters or push registration; deferred (not started) |
 | In-app/email/SMS/push delivery | PLANNED | No provider code; no real notifications sent | Deferred (not started); push delivery blocked on FCM/device |
 
+## 4b. Predictive intelligence (Milestone G)
+
+| Capability | Status | Evidence | Gap / next step |
+| --- | --- | --- | --- |
+| Blood demand forecasting (hospital and blood bank) | IMPLEMENTED AND TESTED (logic); runtime DB blocked | `server/src/modules/analytics/forecast.ts` + `service.ts`; GET `/api/v1/analytics/blood-demand`; damped recent moving average; history vs forecast separated; shortage signal and explanation | Unvalidated; no production calibration; live PostgreSQL/browser run blocked |
+| Inventory intelligence (depletion, expiry, replenishment urgency) | IMPLEMENTED AND TESTED (logic) | `planReplenishment`, `GET /api/v1/analytics/inventory`; expiry buckets 3/7/14 days; `MISSING_INVENTORY_DATA` when no rows; advisory review units only | No stock action by design; no historical stock snapshots exist |
+| Donor availability intelligence (aggregate) | IMPLEMENTED AND TESTED (logic) | `assessDonorAvailability`, `GET /api/v1/analytics/donor-availability`; acceptance rate, expected responses, supply-gap flag; aggregate only | No donor-level prediction and no clinical eligibility, by design |
+| Hospital demand prediction | IMPLEMENTED AND TESTED (logic) | `getHospitalDemandForecast`; request volume and unit demand series; `increasingDemand` pattern; hospital scope only | Short histories return `INSUFFICIENT_DATA` |
+| Emergency demand intelligence | IMPLEMENTED AND TESTED (logic) | `classifyEmergencyTrend`; `GET /api/v1/analytics/emergency-demand`; recent vs prior 7 days; `UNUSUAL_INCREASE`/`ELEVATED` early warning | Never classifies an emergency or changes priority, by design |
+| Resource planning recommendations | IMPLEMENTED (advisory) | Inventory `recommendations`, `recommendedReviewUnits`, web advisory tables | Advisory only; human approval required; no automatic action |
+| Forecast snapshots, detail and history | IMPLEMENTED AND TESTED | `Prediction` reuse + `FORECAST_SNAPSHOT_CREATED` audit; `POST /analytics/forecasts`, `GET /analytics/history`, `GET /analytics/forecasts/:id`; 24-hour stale flag; invalid stored rows rejected | No migration added; snapshots store features JSON |
+| Web Predictive Intelligence dashboard | IMPLEMENTED BUT RUNTIME-UNVERIFIED | `src/features/analytics/PredictiveIntelligenceLive.tsx`, navigation entry for `analytics.read`; build and lint pass | Not browser-verified (no PostgreSQL/Docker to start API) |
+| Android Predictive Intelligence screen | IMPLEMENTED BUT RUNTIME-UNVERIFIED | `mobile/src/features/analytics/PredictiveScreen.tsx`, `/app/predictive` route, entry cards on hospital/blood bank/admin home; mobile typecheck, Expo Doctor and Android export pass | No Android device/emulator run |
+| PULSE AI predictive tools | IMPLEMENTED AND TESTED | `get_predictive_overview`, `get_blood_demand_forecast`, `get_inventory_forecast` (17-tool catalogue, `analytics.read`); engine renderers; router and write-intent tests in `analytics.api.test.ts` | Provider remains `NOT_CONFIGURED`; read-only only |
+| Forecast documentation and limitations | IMPLEMENTED | `docs/PREDICTIVE_INTELLIGENCE_ARCHITECTURE.md`, `docs/FORECASTING_METHODS.md`, `docs/PREDICTION_DATA_LIMITATIONS.md` | Keep model version and limitations in sync with code |
+
 ## 5. Testing, docs and delivery
 
 | Capability | Status | Evidence | Gap / next step |
 | --- | --- | --- | --- |
-| API automated tests | IMPLEMENTED (DB-free) / BLOCKED (PostgreSQL suite) | **10 DB-free files, 153 tests passing** at Milestone F (`cd server && npm run test:unit`; 133 prior + 20 new TrustGuard tests, synthetic fixtures/fake Prisma only); PostgreSQL integration suite (11 files, 117 tests at `5daf15b`) still exists but stops at `globalSetup` because PostgreSQL/Docker is unavailable | Run live PostgreSQL integration suite and add real-DB TrustGuard tests in an environment with PostgreSQL |
+| API automated tests | IMPLEMENTED (DB-free) / BLOCKED (PostgreSQL suite) | **12 DB-free files, 183 tests passing** at Milestone G (`cd server && npm run test:unit`; 153 prior + 12 analytics calculation tests + 18 analytics API tests, synthetic fixtures/fake Prisma only); PostgreSQL integration suite (11 files, 117 tests at `5daf15b`) still exists but stops at `globalSetup` because PostgreSQL/Docker is unavailable | Run live PostgreSQL integration suite and add real-DB analytics tests in an environment with PostgreSQL |
 | Mobile typecheck and bundle export | IMPLEMENTED | `npm run typecheck`, Expo export web + Android pass | No component/E2E tests yet |
 | Web build and lint | IMPLEMENTED | `tsc -b && vite build` and `oxlint` pass at Milestone F, 0 errors / 51 warnings (48 from Milestone E + 3 new) | Warnings remain; no unit/E2E tests; new TrustGuard UI not browser-run |
 | CI pipeline | IMPLEMENTED | `.github/workflows/ci.yml`: web, API, mobile jobs; OpenAPI and token diff checks | Add Python, Redis worker and E2E jobs with later milestones |
-| OpenAPI specification | IMPLEMENTED | `docs/openapi.json` v0.6.0, 86 paths / 98 operations (Milestone F adds 7 TrustGuard paths and schemas) | Update in every API milestone |
+| OpenAPI specification | IMPLEMENTED | `docs/openapi.json` v0.7.0 (Milestone G adds 9 analytics paths and schemas: overview, blood-demand, inventory, hospital-demand, donor-availability, emergency-demand, history, forecast detail and snapshot) | Update in every API milestone |
 | Architecture, API, DB, security, design docs | IMPLEMENTED | `docs/ARCHITECTURE.md`, `API.md`, `DATABASE.md`, `SECURITY.md`, `DESIGN_SYSTEM.md` | This expansion adds the 5 Milestone A docs |
 | Milestone A audit/architecture docs | IMPLEMENTED | This commit adds `MASTER_PRODUCT_VISION.md`, `ADVANCED_FEATURES_ARCHITECTURE.md`, `AI_SYSTEM_ARCHITECTURE.md`, `IMPLEMENTATION_ROADMAP.md`, `FEATURE_STATUS_MATRIX.md` | Keep updated each milestone |
 | External provider costs | BLOCKED | No paid service approved or purchased | Needs explicit user approval before any paid provider |
@@ -130,5 +146,7 @@ Scope: status verified from the repository code, tests, OpenAPI file, mobile sou
 - The strongest real layer today is the API and database: auth/RBAC, SOS/matching, donor self-service, facilities, inventory, transfers and verification have integration tests.
 - The Android app covers the core journeys, account/session management, facility profile/staff and admin user management, and shares the design system. Milestone C changes are build-verified only: native device/emulator testing and push are not done.
 - Milestone B replaced the web demo layer with live API-backed screens; remaining web gaps (tests, Playwright, some profile/directory endpoints) are listed in `WEB_INTEGRATION_MATRIX.md`.
-- Milestone F delivered TrustGuard AI as an advisory, human-reviewed module with real rule logic, admin APIs, web/Android admin UI and a permission-gated AI aggregate summary; browser, Android device and live PostgreSQL runtime checks remain blocked. Milestone G was not started; real-time notifications/background workers are deferred and not started. Other advanced capabilities remain PLANNED, schema-only or partially implemented as listed above.
+- Milestone F delivered TrustGuard AI as an advisory, human-reviewed module with real rule logic, admin APIs, web/Android admin UI and a permission-gated AI aggregate summary.
+- Milestone G delivered the Predictive Intelligence Engine: deterministic forecasting in `server/src/modules/analytics/*`, permission-protected `/api/v1/analytics` APIs, a web dashboard, an Android screen and three read-only PULSE AI tools. Forecasts are unvalidated and advisory; the engine never changes stock, requests, donors, priority or clinical decisions. Browser, Android device and live PostgreSQL runtime checks remain blocked.
+- Real-time notifications and background workers are deferred and not started. Other advanced capabilities remain PLANNED, schema-only or partially implemented as listed above.
 - Synthetic demo UI exists only in the legacy web demo screens. It must stay labelled until replaced and must never be connected to a claim of live data.
