@@ -13,6 +13,7 @@ import { createProvider, type LlmProvider } from './provider.ts'
 import { createDefaultToolRegistry } from './tools.ts'
 import { conversationIdParamSchema, createConversationSchema, listConversationsQuerySchema, sendMessageSchema } from './schemas.ts'
 import type { AssistantActor, AssistantAuditEntry, AssistantHistoryMessage } from './types.ts'
+import { getVoiceSummary } from './voice.ts'
 
 export interface AssistantRouterDeps {
   client: PrismaClient
@@ -73,6 +74,12 @@ export function createAssistantRouter(deps: AssistantRouterDeps): Router {
 
   router.get('/status', (req, res) => {
     res.json({ assistant: engine.getStatus(currentActor(req)) })
+  })
+
+  // Read-only voice capability report. No audio is accepted or returned by this API.
+  router.get('/voice/status', (req, res) => {
+    currentActor(req)
+    res.json({ voice: getVoiceSummary() })
   })
 
   router.get('/conversations', async (req, res) => {

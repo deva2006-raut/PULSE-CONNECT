@@ -24,6 +24,7 @@ import {
 } from './safety.ts'
 import { degradedStatus, ProviderError, type LlmProvider, type ProviderMessage, type ProviderToolMetadata } from './provider.ts'
 import type { ToolRegistry } from './tools.ts'
+import { getVoiceSummary, type VoiceSummary } from './voice.ts'
 import {
   emptyRequestMeta,
   type AgentId,
@@ -449,6 +450,7 @@ export interface AssistantStatus {
   agents: Array<{ id: AgentId; code: string; name: string; description: string; available: boolean }>
   suggestedPrompts: string[]
   languages: SupportedLanguage[]
+  voice: VoiceSummary
   capabilities: {
     text: boolean
     conversationHistory: boolean
@@ -493,11 +495,12 @@ export class AssistantEngine {
       })),
       suggestedPrompts: suggestedPrompts(actor),
       languages: ['en', 'hi', 'mr'],
+      voice: getVoiceSummary(),
       capabilities: {
         text: true,
         conversationHistory: true,
         writeActions: false,
-        voice: false,
+        voice: true,
         providerIndependent: true,
       },
     }

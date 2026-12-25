@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useRouter } from 'expo-router'
@@ -14,6 +14,7 @@ import { Field } from '../../components/ui/Field'
 import { SelectChips } from '../../components/ui/SelectChips'
 import { PageHeader, Screen, SectionHeader } from '../../components/ui/Screen'
 import { errorText, formatDateTime } from '../../utils/format'
+import VoiceControls, { type SpeakRequest } from './voice/VoiceControls.tsx'
 
 interface ProviderStatus {
   status: 'NOT_CONFIGURED' | 'CONFIGURED' | 'DEGRADED'
@@ -31,6 +32,18 @@ interface AgentSummary {
   available: boolean
 }
 
+interface VoiceSummaryInfo {
+  mode: string
+  message: string
+  privacyNotice: string
+  languages: string[]
+  limits: { maxRecordingMs: number; maxTranscriptChars: number; maxSpeechChars: number }
+  providers: {
+    stt: { status: string; configured: boolean; message: string }
+    tts: { status: string; configured: boolean; message: string }
+  }
+}
+
 interface AssistantStatus {
   name: string
   tagline: string
@@ -38,6 +51,7 @@ interface AssistantStatus {
   agents: AgentSummary[]
   suggestedPrompts: string[]
   languages: string[]
+  voice?: VoiceSummaryInfo
   capabilities: { text: boolean; conversationHistory: boolean; writeActions: boolean; voice: boolean; providerIndependent: boolean }
 }
 
@@ -136,6 +150,9 @@ export default function AssistantScreen() {
   const [sendError, setSendError] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<ConversationSummary | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [speakReply, setSpeakReply] = useState(true)
+  const [speakRequest, setSpeakRequest] = useState<SpeakRequest | null>(null)
+  const speakReplyRef = useRef(true)
 
   const status = statusApi.data?.assistant ?? null
   const conversations = conversationsApi.data?.items ?? []
@@ -178,9 +195,9 @@ export default function AssistantScreen() {
     setDraft('')
   }
 
-  async function sendMessage(textOverride?: string) {
+  async function sendMessage(textOverride?: string, options?: { fromVoice?: boolean }): Promise<boolean> {
     const text = (textOverride ?? draft).trim()
-    if (!text || sending) return
+    if (!text || sending) return false
     setSending(true)
     setSendError('')
     try {
@@ -207,10 +224,20 @@ export default function AssistantScreen() {
       } else {
         setMessages(prev => [...prev, outcome.reply.userMessage, outcome.reply.assistantMessage])
       }
-      setDraft('')
+      if (!options?.fromVoice) setDraft('')
       await conversationsApi.refresh()
+      if (options?.fromVoice && speakReplyRef.current && outcome.reply.assistantMessage.content.trim()) {
+        setSpeakRequest({
+          id: outcome.reply.assistantMessage.id,
+          content: outcome.reply.assistantMessage.content,
+          language: outcome.reply.assistantMessage.language,
+          nonce: Date.now(),
+        })
+      }
+      return true
     } catch (error) {
       setSendError(errorText(error))
+      return false
     } finally {
       setSending(false)
     }
@@ -267,7 +294,7 @@ export default function AssistantScreen() {
           tone={status.provider.status === 'CONFIGURED' ? 'info' : status.provider.status === 'DEGRADED' ? 'error' : 'warning'}
           title={`AI provider: ${status.provider.status}`}
         >
-          {status.provider.message} PULSE AI reads only data your role allows. It cannot change records. It does not diagnose, prescribe or approve transfusions. Text only: no voice.
+          {status.provider.message} PULSE AI reads only data your role allows. It cannot change records. It does not diagnose, prescribe or approve transfusions. Voice input and spoken replies use your device speech service when available; PULSE receives only text and never stores recordings.
         </Banner>
       ) : null}
 
@@ -397,6 +424,23 @@ export default function AssistantScreen() {
                       <AppText variant="caption" color="muted">
                         {agentName(message.agent)} · {message.generatedBy === 'LLM' ? 'AI-composed from live data' : 'Fixed rules + live data'}
                       </AppText>
+                      <Pressable
+                        onPress={() =>
+                          setSpeakRequest({
+                            id: message.id,
+                            content: message.content,
+                            language: message.language,
+                            nonce: Date.now(),
+                          })
+                        }
+                        disabled={!message.content.trim()}
+                        accessibilityRole="button"
+                        accessibilityLabel="Read this reply aloud"
+                        hitSlop={8}
+                        style={{ padding: 4 }}
+                      >
+                        <Ionicons name="volume-medium-outline" size={16} color={c.primary} />
+                      </Pressable>
                     </>
                   )}
                 </View>
@@ -442,7 +486,7 @@ export default function AssistantScreen() {
       </Card>
 
       <Card padding={14}>
-        <SectionHeader title="Message PULSE AI" subtitle="Text only. Send checks authorized backend tools; nothing is written to your records." />
+        <SectionHeader title="Message PULSE AI" subtitle="Type or use voice. Send checks authorized backend tools; nothing is written to your records." />
         <View style={{ gap: 10, marginTop: 10 }}>
           <Field
             label="Your message"
@@ -507,6 +551,20 @@ export default function AssistantScreen() {
           </View>
         ) : null}
       </Card>
+
+      <VoiceControls
+        language={language}
+        onLanguageChange={value => setLanguage(value as LanguageChoice)}
+        disabled={sending || loadingMessages}
+        onTranscriptionSubmit={text => sendMessage(text, { fromVoice: true })}
+        speakReply={speakReply}
+        onSpeakReplyChange={value => {
+          setSpeakReply(value)
+          speakReplyRef.current = value
+        }}
+        speakRequest={speakRequest}
+        privacyNotice={status?.voice?.privacyNotice}
+      />
 
       <SafetyNote>
         PULSE AI cannot create or change records in this version. It does not diagnose, prescribe medicine, approve transfusions or decide final donor eligibility. For an emergency, contact local emergency services or a qualified doctor.

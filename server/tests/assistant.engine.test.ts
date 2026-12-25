@@ -215,7 +215,7 @@ class ScriptedProvider implements LlmProvider {
 }
 
 describe('assistant status', () => {
-  it('reports seven agents, three languages and no write or voice capability', () => {
+  it('reports seven agents, three languages, platform voice capability and no write capability', () => {
     const engine = makeEngine()
     const status = engine.getStatus(DONOR)
     expect(status.name).toBe('PULSE AI')
@@ -223,7 +223,10 @@ describe('assistant status', () => {
     expect(status.provider.status).toBe('NOT_CONFIGURED')
     expect(status.agents).toHaveLength(7)
     expect(status.languages).toEqual(['en', 'hi', 'mr'])
-    expect(status.capabilities).toMatchObject({ text: true, conversationHistory: true, writeActions: false, voice: false })
+    expect(status.capabilities).toMatchObject({ text: true, conversationHistory: true, writeActions: false, voice: true })
+    expect(status.voice.mode).toBe('platform')
+    expect(status.voice.providers.stt).toMatchObject({ status: 'NOT_CONFIGURED', configured: false })
+    expect(status.voice.providers.tts).toMatchObject({ status: 'NOT_CONFIGURED', configured: false })
     const adminAgent = status.agents.find(agent => agent.id === 'admin')
     expect(adminAgent?.available).toBe(false)
     expect(status.suggestedPrompts.length).toBeGreaterThan(0)

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Bot, Plus, RefreshCw, Send, ShieldCheck, Trash2 } from 'lucide-react'
+import { Bot, Plus, RefreshCw, Send, ShieldCheck, Trash2, Volume2 } from 'lucide-react'
 import { apiFetch, type UserPublic } from '../../api/client.ts'
 import type { AppView, Navigate, NavigateOptions } from '../../layout/navigation.ts'
+import VoicePanel, { type SpeakRequest } from './VoicePanel.tsx'
 
 interface ProviderStatus {
   status: 'NOT_CONFIGURED' | 'CONFIGURED' | 'DEGRADED'
@@ -19,6 +20,18 @@ interface AgentSummary {
   available: boolean
 }
 
+interface VoiceSummaryInfo {
+  mode: string
+  message: string
+  privacyNotice: string
+  languages: string[]
+  limits: { maxRecordingMs: number; maxTranscriptChars: number; maxSpeechChars: number }
+  providers: {
+    stt: { status: string; configured: boolean; message: string }
+    tts: { status: string; configured: boolean; message: string }
+  }
+}
+
 interface AssistantStatus {
   name: string
   tagline: string
@@ -26,6 +39,7 @@ interface AssistantStatus {
   agents: AgentSummary[]
   suggestedPrompts: string[]
   languages: string[]
+  voice?: VoiceSummaryInfo
   capabilities: { text: boolean; conversationHistory: boolean; writeActions: boolean; voice: boolean; providerIndependent: boolean }
 }
 
@@ -136,6 +150,9 @@ export default function AssistantLive({ user, onNavigate }: { user: UserPublic; 
   const [sendError, setSendError] = useState('')
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [speakReply, setSpeakReply] = useState(true)
+  const [speakRequest, setSpeakRequest] = useState<SpeakRequest | null>(null)
+  const speakReplyRef = useRef(true)
   const messageEndRef = useRef<HTMLDivElement | null>(null)
 
   const loadStatus = useCallback(async () => {
@@ -206,9 +223,9 @@ export default function AssistantLive({ user, onNavigate }: { user: UserPublic; 
     setDraft('')
   }
 
-  async function sendMessage(textOverride?: string) {
+  async function sendMessage(textOverride?: string, options?: { fromVoice?: boolean }): Promise<boolean> {
     const text = (textOverride ?? draft).trim()
-    if (!text || sending) return
+    if (!text || sending) return false
     setSendError('')
     setSending(true)
     const previousActiveId = activeId
@@ -235,9 +252,19 @@ export default function AssistantLive({ user, onNavigate }: { user: UserPublic; 
         setMessages(prev => [...prev, reply.userMessage, reply.assistantMessage])
       }
       setActiveId(reply.conversation.id)
-      setDraft('')
+      if (!options?.fromVoice) setDraft('')
+      if (options?.fromVoice && speakReplyRef.current && reply.assistantMessage.content.trim()) {
+        setSpeakRequest({
+          id: reply.assistantMessage.id,
+          content: reply.assistantMessage.content,
+          language: reply.assistantMessage.language,
+          nonce: Date.now(),
+        })
+      }
+      return true
     } catch (error) {
       setSendError(errorText(error))
+      return false
     } finally {
       setSending(false)
     }
@@ -297,7 +324,7 @@ export default function AssistantLive({ user, onNavigate }: { user: UserPublic; 
         <div className={`banner-live ${status.provider.status === 'CONFIGURED' ? '' : 'warn'}`}>
           <ShieldCheck size={16} />
           <span>
-            {status.provider.message} PULSE AI reads only data your role allows. It cannot change records. It does not diagnose, prescribe or approve transfusions. Text only: no voice.
+            {status.provider.message} PULSE AI reads only data your role allows. It cannot change records. It does not diagnose, prescribe or approve transfusions. Voice input and spoken replies use your browser or device speech service when available; PULSE receives only text and never stores recordings.
           </span>
         </div>
       ) : null}
@@ -430,6 +457,23 @@ export default function AssistantLive({ user, onNavigate }: { user: UserPublic; 
                         <span className="live-chip">{message.agent ? agentNames[message.agent] ?? message.agent : 'general'}</span>
                         <span className={providerChipClass(message.providerStatus)}>{message.providerStatus ?? 'UNKNOWN'}</span>
                         <span className="live-chip info">{message.generatedBy === 'LLM' ? 'AI-composed from live data' : 'Fixed rules + live data'}</span>
+                        <button
+                          type="button"
+                          className="assistant-msg-speak"
+                          aria-label="Read this reply aloud"
+                          title="Read this reply aloud"
+                          disabled={!message.content.trim()}
+                          onClick={() =>
+                            setSpeakRequest({
+                              id: message.id,
+                              content: message.content,
+                              language: message.language,
+                              nonce: Date.now(),
+                            })
+                          }
+                        >
+                          <Volume2 size={13} />
+                        </button>
                       </>
                     ) : null}
                     <small>{formatTime(message.createdAt)}</small>
@@ -471,6 +515,22 @@ export default function AssistantLive({ user, onNavigate }: { user: UserPublic; 
               <span>{sendError}</span>
             </div>
           ) : null}
+
+          <VoicePanel
+            language={language === '' ? 'auto' : language}
+            onLanguageChange={value => setLanguage(value === 'auto' ? '' : value)}
+            disabled={sending || detailLoading}
+            onTranscriptionSubmit={text => sendMessage(text, { fromVoice: true })}
+            speakReply={speakReply}
+            onSpeakReplyChange={value => {
+              setSpeakReply(value)
+              speakReplyRef.current = value
+            }}
+            speakRequest={speakRequest}
+            privacyNotice={status?.voice?.privacyNotice}
+            maxRecordingMs={status?.voice?.limits.maxRecordingMs}
+            maxTranscriptChars={status?.voice?.limits.maxTranscriptChars}
+          />
 
           {status && status.suggestedPrompts.length > 0 ? (
             <div className="assistant-suggestions">

@@ -24,7 +24,7 @@ Related: [`MASTER_PRODUCT_VISION.md`](MASTER_PRODUCT_VISION.md), [`ADVANCED_FEAT
 | B | Complete web API integration and UI verification | **Implemented** (Playwright deferred to J) | A | Modular live web app, remove `@ts-nocheck`, browser-verified flows |
 | C | Android foundation and core user journeys | **Milestone C mobile increment implemented (build-verified); device run and push blocked** | A | Full mobile parity, Android test evidence, deep links, AI entry |
 | D | PULSE AI conversation engine and secure tools | **Milestone D implemented and verified (91 DB-free tests); browser/DB/device runtime blocked by environment; provider NOT_CONFIGURED** | B/C (at least one client), A | Assistant module in the Node API + read-only tools + conversation history + optional provider adapter; no separate Python service |
-| E | Voice and multilingual interaction | Planned | D | STT/TTS adapters, voice UX, multilingual tests |
+| E | Voice and multilingual interaction | **Milestone E implemented on `development` (133 DB-free tests pass, 42 new voice tests); browser/device runtime blocked by environment; server STT/TTS provider NOT_CONFIGURED; LLM provider NOT_CONFIGURED** | D | Platform STT/TTS adapters (web Web Speech API, Android Expo speech modules), push-to-talk voice UX, shared assistant conversations, multilingual voice resolution, privacy/safety controls and tests; no server audio handling |
 | F | Real-time notifications and background jobs | Planned | D (notifications can start earlier), API | Redis/BullMQ worker, Socket.IO, outbox delivery, timeout jobs |
 | G | Network Intelligence and Command Center | Planned | F (for live alerts), D (for AI summaries) | Network analytics/reports, admin command centre |
 | H | Predictive Analytics and TrustGuard | Planned | F, D, ai-service | Synthetic-first prediction models, TrustGuard rules and review queue |
@@ -164,22 +164,22 @@ Exit criteria status: API DB-free unit/HTTP/store tests pass (91/91); DB-backed 
 
 ## 7. Milestone E — Voice and multilingual interaction
 
-**Goal:** hands-free, safe voice conversation in Hindi, English, Marathi and additional best-effort languages.
+**Goal:** safe voice conversation in Hindi, English and Marathi on top of the existing PULSE AI text assistant.
 
-Prerequisites: D.
+Status: **Milestone E implemented on `development` on 2026-12-24** (see [`PULSE_VOICE_AI_ARCHITECTURE.md`](PULSE_VOICE_AI_ARCHITECTURE.md), [`VOICE_PROVIDER_MATRIX.md`](VOICE_PROVIDER_MATRIX.md), [`VOICE_PRIVACY_AND_SECURITY.md`](VOICE_PRIVACY_AND_SECURITY.md)). Verification snapshot: 133 DB-free tests pass across 8 files (42 new voice tests); server typecheck/build, web build/lint, mobile typecheck, Expo Doctor 20/20 and Android export pass. **Blocked by environment:** no browser runtime evidence (no PostgreSQL/Docker, API cannot start) and no Android device/emulator evidence (no SDK/adb/device). **Provider not configured:** server STT/TTS remain `NOT_CONFIGURED`; no account, key or paid speech service was added. Real browser/device speech and recognition accuracy are **implemented but runtime-unverified**.
 
-Work items:
+Work items and outcome:
 
-1. Language layer: detect and persist language; English/Hindi/Marathi reply tests; code labels unchanged.
-2. STT/TTS adapter interfaces on mobile and web; free/local/browser/OS adapters first; optional server adapter disabled by default.
-3. Voice UI state machine: idle, requesting permission, listening (visible indicator + timer), processing, speaking, interrupted/cancelled, error, typing fallback. Release microphone on stop/background.
-4. Allowlisted voice navigation commands and read queries; write commands become confirmation cards only.
-5. API endpoints if server STT/TTS is enabled (`/assistant/voice/transcribe`, synthesis), with rate limits and no audio retention by default.
-6. Tests: permission denied, cancel/interrupt, offline/network failure, STT failure, transcript review, no background recording, multilingual grounding.
-7. User consent text and privacy controls; update SECURITY.md and AI architecture docs.
+1. [x] Language layer: existing `detectLanguage` + new server/client `VoiceLanguageResolver` supporting `en`/`hi`/`mr` locales and mixed Hindi-English foundation; tests in both server and client cores. No new language claimed beyond en/hi/mr.
+2. [x] STT/TTS provider interfaces: `SpeechToTextProvider`, `TextToSpeechProvider`, `AudioSessionManager`, `VoiceLanguageResolver`; web platform Web Speech API adapters, Android `expo-speech-recognition` (STT) and `expo-speech` (TTS) adapters; server providers intentionally `NOT_CONFIGURED`; no audio upload endpoint.
+3. [x] Voice UI state machine: idle, listening (pulse/animation, indicator, elapsed timer, max 30 s), review (editable transcript, Send/Cancel), speaking/paused, cancelled, error/retry; text fallback always present. Microphone released on stop, tab hide/pagehide or app background and on unmount.
+4. [x] Voice uses the existing assistant API and read-only tools only: shared conversations, RBAC, audit without content, medical safety refusals. Write intents stay navigation guidance; no voice command executes a write. Future write actions need explicit confirmation (not in E).
+5. [x] Server surface kept to read-only status: `GET /api/v1/assistant/voice/status` + `voice` block in `/assistant/status`; no `/transcribe` or synthesis endpoint, so no audio is accepted or retained by the server.
+6. [x] Tests (42 new, deterministic mocks only): permission denied/granted, STT/TTS not configured, STT/TTS success/failure, unsupported language, Hindi/Marathi/English/mixed transcription wiring, empty transcript, recording cancellation, playback pause/resume/stop/cancel, timeout/network, conversation integration, unauthorized tool requests, medical safety refusal, audio cleanup, no background recording, rate limit, audit without transcript.
+7. [x] Privacy/consent text and disclosure in web and Android voice UIs; `VOICE_PRIVACY_AND_SECURITY.md`, `VOICE_PROVIDER_MATRIX.md`, `PULSE_VOICE_AI_ARCHITECTURE.md`; OpenAPI, feature matrix and README updated.
 
-External dependencies: device microphone for real verification; optional paid STT/TTS is not enabled without approval.  
-Exit criteria: text fallback works everywhere; voice works on supported test targets; tests cover consent/cancel/failure; no continuous recording.
+External dependencies / blockers: PostgreSQL/Docker not available locally (no browser/API runtime check, full integration suite still blocked); no Android SDK/adb/emulator/device (no device runtime check); platform speech services may be cloud-based and their accuracy/voices vary by browser/device; Android STT needs a development build (not Expo Go); optional paid server STT/TTS is not enabled without explicit approval.  
+Exit criteria status: text fallback works in builds and tests; voice logic works through tested adapters with mocks; consent, cancel, cleanup and failure paths are covered by tests; no continuous or background recording; real browser/Android runtime evidence remains blocked by environment. Milestone F was not started.
 
 ## 8. Milestone F — Real-time notifications and background jobs
 

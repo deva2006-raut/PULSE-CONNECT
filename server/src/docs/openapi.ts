@@ -103,7 +103,10 @@ export const openApiDocument = {
       'a closed allowlist of read-only backend tools, clinical safety rules, prompt-injection defence, ' +
       'per-user rate limiting and an optional OpenAI-compatible provider adapter. No AI provider is ' +
       'configured by default (provider status NOT_CONFIGURED); replies then use fixed rules and live ' +
-      'authorized backend data only. No write tools exist: data-changing intents return navigation guidance.',
+      'authorized backend data only. No write tools exist: data-changing intents return navigation guidance. ' +
+      'Milestone E adds PULSE Voice AI on top of the same assistant: voice input and spoken replies use the ' +
+      'platform speech service of the browser or device when available, and only the recognized text is sent ' +
+      'to the existing message API. PULSE servers accept and store no audio; server STT/TTS remain NOT_CONFIGURED.',
     license: { name: 'MIT' },
   },
   servers: [{ url: 'http://127.0.0.1:4000/api/v1', description: 'Local development' }],
@@ -121,7 +124,7 @@ export const openApiDocument = {
     { name: 'Transfers', description: 'Blood component transfer requests, approvals, dispatch and receipt' },
     { name: 'Network', description: 'Verified facility network and aggregate component availability' },
     { name: 'Donors', description: 'Own donor profile, availability, consents, donation history and digital donor card' },
-    { name: 'Assistant', description: 'PULSE AI grounded multi-agent text assistant, conversation history and read-only tools' },
+    { name: 'Assistant', description: 'PULSE AI grounded multi-agent text assistant, conversation history, read-only tools and platform voice capability status' },
   ],
   paths: {
     '/health': {
@@ -1224,6 +1227,15 @@ export const openApiDocument = {
         responses: { '200': ok('Assistant status', '#/components/schemas/AssistantStatusResponse'), '401': { $ref: '#/components/responses/Error' } },
       },
     },
+    '/assistant/voice/status': {
+      get: {
+        tags: ['Assistant'],
+        summary: 'Read PULSE Voice AI capability and provider status',
+        description: 'Requires a signed-in account. Reports that voice uses platform speech when available and that server STT/TTS are NOT_CONFIGURED. No audio is uploaded, stored or returned by this endpoint. Never exposes secrets.',
+        security: bearerAuth,
+        responses: { '200': ok('Voice capability status', '#/components/schemas/AssistantVoiceStatusResponse'), '401': { $ref: '#/components/responses/Error' } },
+      },
+    },
     '/assistant/conversations': {
       get: {
         tags: ['Assistant'],
@@ -1923,9 +1935,47 @@ export const openApiDocument = {
           available: { type: 'boolean', description: 'True when the signed-in role has permission for this agent data tools.' },
         },
       },
+      AssistantVoiceProviderStatus: {
+        type: 'object',
+        required: ['type', 'status', 'configured', 'provider', 'runsOn', 'languages', 'message'],
+        properties: {
+          type: { type: 'string', enum: ['stt', 'tts'] },
+          status: { type: 'string', enum: ['CONFIGURED', 'NOT_CONFIGURED'] },
+          configured: { type: 'boolean' },
+          provider: { type: 'string' },
+          runsOn: { type: 'string', enum: ['server', 'platform'] },
+          languages: { type: 'array', items: { type: 'string', enum: ['en', 'hi', 'mr'] } },
+          message: { type: 'string' },
+        },
+      },
+      AssistantVoiceSummary: {
+        type: 'object',
+        required: ['mode', 'providers', 'languages', 'locales', 'limits', 'privacyNotice', 'message'],
+        properties: {
+          mode: { type: 'string', enum: ['platform'] },
+          providers: {
+            type: 'object',
+            required: ['stt', 'tts'],
+            properties: {
+              stt: { $ref: '#/components/schemas/AssistantVoiceProviderStatus' },
+              tts: { $ref: '#/components/schemas/AssistantVoiceProviderStatus' },
+            },
+          },
+          languages: { type: 'array', items: { type: 'string', enum: ['en', 'hi', 'mr'] } },
+          locales: { type: 'object', additionalProperties: { type: 'string' } },
+          limits: {
+            type: 'object',
+            required: ['maxRecordingMs', 'maxTranscriptChars', 'maxSpeechChars'],
+            properties: { maxRecordingMs: { type: 'integer' }, maxTranscriptChars: { type: 'integer' }, maxSpeechChars: { type: 'integer' } },
+          },
+          privacyNotice: { type: 'string' },
+          message: { type: 'string' },
+        },
+      },
+      AssistantVoiceStatusResponse: { type: 'object', required: ['voice'], properties: { voice: { $ref: '#/components/schemas/AssistantVoiceSummary' } } },
       AssistantStatus: {
         type: 'object',
-        required: ['name', 'tagline', 'provider', 'agents', 'suggestedPrompts', 'languages', 'capabilities'],
+        required: ['name', 'tagline', 'provider', 'agents', 'suggestedPrompts', 'languages', 'voice', 'capabilities'],
         properties: {
           name: { type: 'string' },
           tagline: { type: 'string' },
@@ -1933,6 +1983,7 @@ export const openApiDocument = {
           agents: { type: 'array', items: { $ref: '#/components/schemas/AssistantAgent' } },
           suggestedPrompts: { type: 'array', items: { type: 'string' } },
           languages: { type: 'array', items: { type: 'string', enum: ['en', 'hi', 'mr'] } },
+          voice: { $ref: '#/components/schemas/AssistantVoiceSummary' },
           capabilities: {
             type: 'object',
             properties: {
