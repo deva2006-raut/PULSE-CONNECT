@@ -246,6 +246,7 @@ export default function DonorHome() {
           {[
             { label: 'Digital donor card', text: 'Share your blood group and status', icon: 'card-outline' as const, href: '/app/card' as const },
             { label: 'Privacy & consent', text: 'Control matching and notifications', icon: 'lock-closed-outline' as const, href: '/app/privacy' as const },
+            { label: 'My documents', text: 'Upload and share health documents', icon: 'document-text-outline' as const, href: '/app/documents' as const },
             { label: 'Verified hospitals', text: 'Discovery directory', icon: 'business-outline' as const, href: '/app/discover' as const },
           ].map(item => (
             <Card key={item.label} onPress={() => router.push(item.href)} style={{ flex: 1, minWidth: 150 }} padding={14}>

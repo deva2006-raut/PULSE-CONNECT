@@ -1,9 +1,9 @@
 # PULSE CONNECT — Implementation Roadmap (Advanced Expansion)
 
-Status: Milestone A planning document, updated after Milestone E and Milestone F (TrustGuard AI); Milestone G not started  
-Date: 2026-12-25  
-Baseline: `development` at `6ec7aef` (Milestone E)  
-Related: [`MASTER_PRODUCT_VISION.md`](MASTER_PRODUCT_VISION.md), [`ADVANCED_FEATURES_ARCHITECTURE.md`](ADVANCED_FEATURES_ARCHITECTURE.md), [`AI_SYSTEM_ARCHITECTURE.md`](AI_SYSTEM_ARCHITECTURE.md), [`FEATURE_STATUS_MATRIX.md`](FEATURE_STATUS_MATRIX.md), [`TRUSTGUARD_AI.md`](TRUSTGUARD_AI.md)
+Status: Milestone A planning document, updated after Milestone G (Predictive Intelligence) and Milestone H (Document Intelligence); Milestone I not started  
+Date: 2026-12-26  
+Baseline: `development` at `2681a81` (Milestone G)  
+Related: [`MASTER_PRODUCT_VISION.md`](MASTER_PRODUCT_VISION.md), [`ADVANCED_FEATURES_ARCHITECTURE.md`](ADVANCED_FEATURES_ARCHITECTURE.md), [`AI_SYSTEM_ARCHITECTURE.md`](AI_SYSTEM_ARCHITECTURE.md), [`FEATURE_STATUS_MATRIX.md`](FEATURE_STATUS_MATRIX.md), [`DOCUMENT_INTELLIGENCE_ARCHITECTURE.md`](DOCUMENT_INTELLIGENCE_ARCHITECTURE.md), [`PREDICTIVE_INTELLIGENCE_ARCHITECTURE.md`](PREDICTIVE_INTELLIGENCE_ARCHITECTURE.md)
 
 ## 1. Delivery rules
 
@@ -26,9 +26,9 @@ Related: [`MASTER_PRODUCT_VISION.md`](MASTER_PRODUCT_VISION.md), [`ADVANCED_FEAT
 | D | PULSE AI conversation engine and secure tools | **Milestone D implemented and verified (91 DB-free tests); browser/DB/device runtime blocked by environment; provider NOT_CONFIGURED** | B/C (at least one client), A | Assistant module in the Node API + read-only tools + conversation history + optional provider adapter; no separate Python service |
 | E | Voice and multilingual interaction | **Milestone E implemented on `development` (133 DB-free tests pass, 42 new voice tests); browser/device runtime blocked by environment; server STT/TTS provider NOT_CONFIGURED; LLM provider NOT_CONFIGURED** | D | Platform STT/TTS adapters (web Web Speech API, Android Expo speech modules), push-to-talk voice UX, shared assistant conversations, multilingual voice resolution, privacy/safety controls and tests; no server audio handling |
 | F | TrustGuard AI (security and fraud intelligence) | **Milestone F implemented on `development` (153 DB-free tests pass, 20 new TrustGuard tests); browser/device/DB runtime blocked; advisory only, human review required, no automatic enforcement** | D, existing records/tables | Modular read-only detection rules, explainable risk scoring, admin review queue with audit history, web/Android admin review UI, read-only permission-gated AI summary; no automatic ban/reject/clinical decision |
-| G | Network Intelligence and Command Center | Planned (not started) | D (for AI summaries); live alerts wait for deferred realtime work | Network analytics/reports, admin command centre |
-| H | Predictive Analytics | Planned (TrustGuard moved to Milestone F) | D, ai-service, data from existing tables | Synthetic-first prediction models, model cards/evaluation, prediction panels |
-| I | Digital Twin, Resource Router, Document Intelligence | Planned | F, D, G/H | Simulation engine, read-only recommendations, secure documents |
+| G | Predictive Intelligence | **Implemented on `development` at `2681a81` (183 DB-free tests); browser/device/DB runtime blocked; forecasts unvalidated and advisory** | D, data from existing tables | Deterministic statistical forecasts, history snapshots, web/Android dashboards, three read-only AI tools |
+| H | Document Intelligence | **Implemented on `development` (209 DB-free tests, 26 new); OCR/summary provider NOT_CONFIGURED; browser/device/DB runtime blocked** | existing storage/encryption/auth architecture | Secure encrypted storage, validation, classification, OCR/summary interfaces, consent sharing, versions, retry, deletion/retention, web/Android screens, three read-only AI tools |
+| I | Digital Twin, Resource Router | Planned (not started) | F, D, G/H | Simulation engine, read-only recommendations |
 | J | Community Connect, full testing and security audit | Planned | All | Campaigns, E2E, security audit, pilot checklist |
 
 Milestones can overlap in research, but code order follows the dependency column. Milestone F was delivered as TrustGuard AI on 2026-12-25. Real-time notifications, Socket.IO and background workers (previously listed under F) are deferred and were not started; FCM push delivery remains blocked on device and credential approval.
@@ -268,6 +268,25 @@ Work items:
 
 External dependencies: OCR stack choice and malware scanning are environment dependencies; no paid storage enabled.  
 Exit criteria: no auto-approval of documents; simulations cannot mutate data; transfer still human-approved.
+
+## 11b. Milestone H — Document Intelligence
+
+Status: **Implemented on `development` (209 DB-free tests across 14 files, 26 new document tests); runtime checks blocked by environment.**
+
+Delivered:
+
+1. [x] Additive Prisma migration `20261226120000_add_documents`: `MedicalDocument`, `DocumentVersion`, `DocumentExtraction`, `DocumentShare`, `DocumentAccessLog`, `DocumentType`, `DocumentStatus`.
+2. [x] Private `LocalEncryptedDocumentStorage` (AES-256-GCM, opaque keys, outside web root, no public URLs), raw upload with strict size cap, validation against disallowed MIME/type, extension mismatch, double extensions, magic-byte mismatch and malicious active/archive/executable content.
+3. [x] Deterministic classification (lab report, prescription, discharge summary, medical certificate, blood report, other) and pattern-based structured field suggestions.
+4. [x] Provider-independent OCR and summary interfaces; default `NOT_CONFIGURED`; OCR failure status `FAILED` with retry; summaries labelled `DETERMINISTIC` / AI with limitations; no diagnosis, prescription or clinical decisions.
+5. [x] Explicit owner-consent sharing to a user or facility with bounded expiry and immediate revocation; staff access requires `documents.read` + active consent + active staff link; admin also needs consent; unauthorized access returns 404 and is logged.
+6. [x] Version history, metadata-only access log, audit trail, deletion of encrypted bytes with metadata retained and 410 on expired retention.
+7. [x] Web screen `src/features/documents/DocumentsLive.tsx` and Android screen `/app/documents` with entry cards; Android upload/download limitation stated honestly.
+8. [x] Three read-only PULSE AI tools (20 total): `get_my_documents`, `get_shared_documents`, `get_document_summary`; no raw OCR text; write intents blocked.
+9. [x] OpenAPI v0.8.0, architecture doc, README, feature matrix, AI matrix/safety and env example updated.
+10. [ ] Runtime verification against PostgreSQL, browser, Android device and a real OCR provider — **blocked by environment** (no PostgreSQL/Docker, no Android SDK/device, no OCR provider/credentials). Optional anti-malware scanner not integrated.
+
+Details: [`DOCUMENT_INTELLIGENCE_ARCHITECTURE.md`](DOCUMENT_INTELLIGENCE_ARCHITECTURE.md). Milestone I was not started.
 
 ## 12. Milestone J — Community Connect, full testing and security audit
 

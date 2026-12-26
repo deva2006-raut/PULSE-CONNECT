@@ -4,6 +4,9 @@ import { DEFAULT_HORIZON_DAYS } from '../analytics/constants.ts'
 import type { PrismaClient } from '../../generated/prisma/client.ts'
 import { AppError } from '../../lib/errors.ts'
 import { getAnalyticsOverview, getBloodDemandForecast, getInventoryForecast } from '../analytics/service.ts'
+import { defaultDocumentServiceDeps } from '../documents/deps.ts'
+import { DOCUMENT_LIMITATIONS } from '../documents/constants.ts'
+import { getDocumentDetail, listOwnDocuments, listSharedDocuments } from '../documents/service.ts'
 import { getDonorProfile } from '../donors/service.ts'
 import { getHospitalDashboard, listAdminFacilities, listMyBloodBanks, listMyHospitals } from '../facilities/service.ts'
 import { getInventoryAlerts, getInventorySummary } from '../inventory/service.ts'
@@ -52,6 +55,7 @@ const SAFE_TOOL_ERRORS: Record<string, string> = {
 
 export interface ToolRegistryOptions {
   defaultTimeoutMs?: number
+  now?: () => Date
 }
 
 /**
@@ -175,6 +179,9 @@ export const TOOL_PERMISSIONS: Record<string, string | null> = {
   get_predictive_overview: 'analytics.read',
   get_blood_demand_forecast: 'analytics.read',
   get_inventory_forecast: 'analytics.read',
+  get_my_documents: 'documents.manage.own',
+  get_shared_documents: 'documents.read',
+  get_document_summary: null,
 }
 
 const emptyInput = z.object({}).strict()
@@ -252,9 +259,12 @@ async function resolveHospital(client: PrismaClient, actor: AssistantActor, hosp
 
 export function createDefaultToolRegistry(
   client: PrismaClient,
-  options: { defaultTimeoutMs?: number } = {},
+  options: { defaultTimeoutMs?: number; now?: () => Date } = {},
 ): ToolRegistry {
-  const registry = new ToolRegistry({ defaultTimeoutMs: options.defaultTimeoutMs ?? env.AI_TOOL_TIMEOUT_MS })
+  const registry = new ToolRegistry({
+    defaultTimeoutMs: options.defaultTimeoutMs ?? env.AI_TOOL_TIMEOUT_MS,
+    ...(options.now ? { now: options.now } : {}),
+  })
   const timeoutMs = options.defaultTimeoutMs ?? env.AI_TOOL_TIMEOUT_MS
 
   registry.register(
@@ -645,7 +655,7 @@ export function createDefaultToolRegistry(
           horizonDays: numberSchema(30, DEFAULT_HORIZON_DAYS),
         })
         .strict(),
-      handler: async (actor, input) => getAnalyticsOverview(client, actor, { horizonDays: input.horizonDays }),
+      handler: async (actor, input) => getAnalyticsOverview(client, actor, { horizonDays: input.horizonDays }, options.now?.()),
     }),
   )
 
@@ -666,7 +676,7 @@ export function createDefaultToolRegistry(
           bloodBankId: z.string().uuid().optional(),
         })
         .strict(),
-      handler: async (actor, input) => getBloodDemandForecast(client, actor, input),
+      handler: async (actor, input) => getBloodDemandForecast(client, actor, input, options.now?.()),
     }),
   )
 
@@ -684,7 +694,124 @@ export function createDefaultToolRegistry(
           bloodBankId: z.string().uuid().optional(),
         })
         .strict(),
-      handler: async (actor, input) => getInventoryForecast(client, actor, input),
+      handler: async (actor, input) => getInventoryForecast(client, actor, input, options.now?.()),
+    }),
+  )
+
+  registry.register(
+    defineTool({
+      name: 'get_my_documents',
+      description:
+        'List the signed-in account own uploaded healthcare documents with metadata only: title, type, status, version, processing error and retention date. Requires documents.manage.own. Never returns file bytes, OCR text or summaries. PULSE AI cannot upload, share, retry or delete documents.',
+      agent: 'general',
+      requiredPermission: TOOL_PERMISSIONS.get_my_documents!,
+      timeoutMs,
+      inputSchema: z.object({ limit: limitSchema(25, 10) }).strict(),
+      handler: async (actor, input: { limit: number }) => {
+        const result = await listOwnDocuments(client, actor, { limit: input.limit }, defaultDocumentServiceDeps())
+        return {
+          items: result.items.map(doc => ({
+            id: doc.id,
+            type: doc.type,
+            title: doc.title,
+            status: doc.status,
+            version: doc.version,
+            mimeType: doc.mimeType,
+            sizeBytes: doc.sizeBytes,
+            classification: doc.classification,
+            error: doc.error,
+            retentionUntil: doc.retentionUntil,
+            createdAt: doc.createdAt,
+          })),
+          count: result.count,
+          notice: 'Metadata only. Raw files, OCR text and generated summaries are not listed here. Use a document id for its status and summary. PULSE AI cannot upload, share, retry or delete documents.',
+          limitations: DOCUMENT_LIMITATIONS,
+        }
+      },
+    }),
+  )
+
+  registry.register(
+    defineTool({
+      name: 'get_shared_documents',
+      description:
+        'List healthcare documents explicitly shared with the signed-in account or an active linked facility by patient consent. Requires documents.read. Metadata only: no file bytes, OCR text or summaries. Expired and revoked shares are excluded.',
+      agent: 'general',
+      requiredPermission: TOOL_PERMISSIONS.get_shared_documents!,
+      timeoutMs,
+      inputSchema: z.object({ limit: limitSchema(25, 10) }).strict(),
+      handler: async (actor, input: { limit: number }) => {
+        const result = await listSharedDocuments(client, actor, { limit: input.limit }, defaultDocumentServiceDeps())
+        return {
+          items: result.items.map(doc => ({
+            id: doc.id,
+            type: doc.type,
+            title: doc.title,
+            status: doc.status,
+            version: doc.version,
+            mimeType: doc.mimeType,
+            classification: doc.classification,
+            access: doc.access,
+            retentionUntil: doc.retentionUntil,
+            createdAt: doc.createdAt,
+          })),
+          count: result.count,
+          notice: 'Only documents with an active owner consent share are listed. Patient identity and file contents are not included here.',
+          limitations: DOCUMENT_LIMITATIONS,
+        }
+      },
+    }),
+  )
+
+  registry.register(
+    defineTool({
+      name: 'get_document_summary',
+      description:
+        'Return the stored processing status, OCR availability, generated summary, structured field suggestions and limitations for one authorized document id. Works for the owner or for staff with documents.read and an active consent share. Never returns raw file bytes or full OCR text. Summaries are rule-based or AI-labelled, may be wrong and are not medical advice; PULSE AI never diagnoses, prescribes or changes documents.',
+      agent: 'general',
+      requiredPermission: TOOL_PERMISSIONS.get_document_summary ?? null,
+      timeoutMs,
+      inputSchema: z.object({ documentId: z.string().uuid('Invalid document id.') }).strict(),
+      handler: async (actor, input: { documentId: string }, context) => {
+        if (!actor.permissions.includes('documents.manage.own') && !actor.permissions.includes('documents.read')) {
+          throw new AppError(403, 'FORBIDDEN', 'Document access permission is required.')
+        }
+        const detail = await getDocumentDetail(
+          client,
+          actor,
+          input.documentId,
+          defaultDocumentServiceDeps(),
+          context.meta,
+          { includeText: false },
+        )
+        return {
+          document: {
+            id: detail.document.id,
+            type: detail.document.type,
+            title: detail.document.title,
+            status: detail.document.status,
+            version: detail.document.version,
+            classification: detail.document.classification,
+            error: detail.document.error,
+            retentionUntil: detail.document.retentionUntil,
+            createdAt: detail.document.createdAt,
+          },
+          extraction: {
+            ocrStatus: detail.extraction.ocrStatus,
+            ocrProvider: detail.extraction.ocrProvider,
+            ocrError: detail.extraction.ocrError,
+            textAvailable: detail.extraction.textLength > 0,
+            textLength: detail.extraction.textLength,
+            ocrConfidence: detail.extraction.ocrConfidence,
+            summary: detail.extraction.summary,
+            structuredFields: detail.extraction.structuredFields,
+            limitations: detail.extraction.limitations,
+          },
+          notice:
+            'Stored summary and field suggestions only. Raw OCR text and file bytes are not returned. Summaries may be incomplete or wrong and are not medical advice. PULSE AI cannot upload, share, retry or delete documents.',
+          limitations: DOCUMENT_LIMITATIONS,
+        }
+      },
     }),
   )
 
@@ -739,7 +866,9 @@ export function defaultToolMetadata(): ToolMetadata[] {
   return Object.entries(TOOL_PERMISSIONS).map(([name, permission]) => ({
     name,
     description: name,
-    agent: (name.includes('donor')
+    agent: (name.includes('document')
+      ? 'general'
+      : name.includes('donor')
       ? 'donor'
       : name.includes('inventory') || name.includes('blood_bank')
         ? name.includes('forecast')

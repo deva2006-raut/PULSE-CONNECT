@@ -228,6 +228,16 @@ Flags are created by the service layer, not by clients. Admin review endpoints a
 - `GET /analytics/response-times`
 - Every response includes `dataSource: REAL | HISTORICAL | SYNTHETIC`.
 
+### Documents (`/documents`) — Milestone H live
+
+All routes require authentication and enforce ownership, RBAC and explicit consent. No document is exposed through a public URL. Full request/response schemas are in `docs/openapi.json` (v0.8.0) and [`DOCUMENT_INTELLIGENCE_ARCHITECTURE.md`](DOCUMENT_INTELLIGENCE_ARCHITECTURE.md).
+
+- `GET /documents/status` — honest OCR, summary and storage capability report.
+- `POST /documents` — raw PDF/PNG/JPEG upload with metadata query and `X-File-Name` header (`documents.manage.own`); returns metadata, extraction and limitations. OCR `NOT_CONFIGURED` returns 201 with status `PROCESSED_NO_OCR`; provider failure returns 201 with `FAILED`.
+- `GET /documents` — own document metadata; `GET /documents/shared` — documents shared with the caller or active facility (`documents.read` + active consent).
+- `GET /documents/:id` — detail with labelled extraction/summary and limitations; `GET /documents/:id/content` — audited authenticated download.
+- `POST /documents/:id/retry`, `GET/POST /documents/:id/versions`, `POST /documents/:id/share`, `GET /documents/:id/shares`, `DELETE /documents/:id/shares/:shareId`, `DELETE /documents/:id`, `GET /documents/:id/access-log`.
+
 ### Health (`/health`) — live
 
 | Method | Path | Notes |
@@ -261,3 +271,5 @@ Live permissions seeded (Phases 4–6 use the same 20 permissions, 7 roles, 52 l
 | Approve transfer | – | – | receiving hospital | own bank | ✓ |
 | Verify hospitals/banks | – | – | – | – | ✓ |
 | Review TrustGuard flags | – | – | – | – | ✓ |
+| Manage own documents (`documents.manage.own`) | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Read consented shared documents (`documents.read` + active share) | ✓ | ✓ | own linked facility share | own linked facility share | ✓ (still needs share) |

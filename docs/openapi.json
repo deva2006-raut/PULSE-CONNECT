@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "PULSE CONNECT API",
-    "version": "0.7.0",
-    "description": "Backend API for the PULSE CONNECT healthcare emergency and blood resource platform. Phase 2 adds health, readiness and documentation endpoints. Phase 3 adds authentication, rotating refresh sessions, RBAC and user management. Phase 4 adds the SOS request workflow: creation, verification, donor matching with published ABO/Rh candidate rules, donor accept/decline responses, backup escalation, coordination lifecycle, status history and audit logs. The engine proposes candidates only; qualified hospital and blood-bank staff decide compatibility, eligibility and fulfillment. Phase 5 adds hospital and blood bank registration and verification, staff linking, hospital dashboards and incoming request visibility, component-wise inventory with reservations, expiry sweeps, alerts and audit logs, plus a verified facility network and blood component transfer workflow. Facility addresses are encrypted at rest; inventory states are stock records and never clinical decisions. Phase 6 adds self-service donor endpoints for the Expo app: own donor profile, availability with consent checks, consent grant/revoke, donation history and a privacy-safe digital donor card. Milestone D adds PULSE AI: a grounded multi-agent text assistant with conversation history, a closed allowlist of read-only backend tools, clinical safety rules, prompt-injection defence, per-user rate limiting and an optional OpenAI-compatible provider adapter. No AI provider is configured by default (provider status NOT_CONFIGURED); replies then use fixed rules and live authorized backend data only. No write tools exist: data-changing intents return navigation guidance. Milestone E adds PULSE Voice AI on top of the same assistant: voice input and spoken replies use the platform speech service of the browser or device when available, and only the recognized text is sent to the existing message API. PULSE servers accept and store no audio; server STT/TTS remain NOT_CONFIGURED. Milestone F adds TrustGuard AI: advisory security and fraud-intelligence rules on existing records, explainable risk scoring, an admin-only review queue under /admin/trust-guard (flags.review), human review decisions with notes and audit history, and a read-only aggregate summary tool for PULSE AI. TrustGuard never bans accounts, rejects SOS requests, changes inventory or makes clinical decisions automatically. Milestone G adds Predictive Intelligence: deterministic statistical forecasting on existing records for blood demand, inventory depletion, hospital demand, emergency volume and aggregate donor availability. Every route requires analytics.read and facility scope. Forecasts are unvalidated, advisory and never change inventory, requests, donors or users; recorded snapshots reuse the Prediction table.",
+    "version": "0.8.0",
+    "description": "Backend API for the PULSE CONNECT healthcare emergency and blood resource platform. Phase 2 adds health, readiness and documentation endpoints. Phase 3 adds authentication, rotating refresh sessions, RBAC and user management. Phase 4 adds the SOS request workflow: creation, verification, donor matching with published ABO/Rh candidate rules, donor accept/decline responses, backup escalation, coordination lifecycle, status history and audit logs. The engine proposes candidates only; qualified hospital and blood-bank staff decide compatibility, eligibility and fulfillment. Phase 5 adds hospital and blood bank registration and verification, staff linking, hospital dashboards and incoming request visibility, component-wise inventory with reservations, expiry sweeps, alerts and audit logs, plus a verified facility network and blood component transfer workflow. Facility addresses are encrypted at rest; inventory states are stock records and never clinical decisions. Phase 6 adds self-service donor endpoints for the Expo app: own donor profile, availability with consent checks, consent grant/revoke, donation history and a privacy-safe digital donor card. Milestone D adds PULSE AI: a grounded multi-agent text assistant with conversation history, a closed allowlist of read-only backend tools, clinical safety rules, prompt-injection defence, per-user rate limiting and an optional OpenAI-compatible provider adapter. No AI provider is configured by default (provider status NOT_CONFIGURED); replies then use fixed rules and live authorized backend data only. No write tools exist: data-changing intents return navigation guidance. Milestone E adds PULSE Voice AI on top of the same assistant: voice input and spoken replies use the platform speech service of the browser or device when available, and only the recognized text is sent to the existing message API. PULSE servers accept and store no audio; server STT/TTS remain NOT_CONFIGURED. Milestone F adds TrustGuard AI: advisory security and fraud-intelligence rules on existing records, explainable risk scoring, an admin-only review queue under /admin/trust-guard (flags.review), human review decisions with notes and audit history, and a read-only aggregate summary tool for PULSE AI. TrustGuard never bans accounts, rejects SOS requests, changes inventory or makes clinical decisions automatically. Milestone G adds Predictive Intelligence: deterministic statistical forecasting on existing records for blood demand, inventory depletion, hospital demand, emergency volume and aggregate donor availability. Every route requires analytics.read and facility scope. Forecasts are unvalidated, advisory and never change inventory, requests, donors or users; recorded snapshots reuse the Prediction table. Milestone H adds Document Intelligence: encrypted private document storage (no public URLs), upload validation against malicious files, deterministic classification, provider-independent OCR and summary interfaces (NOT_CONFIGURED by default), pattern-based structured field extraction, explicit owner-consent sharing with users or facilities, version history, retry, deletion with retained audit metadata and access logs. Documents are never logged; OCR text is labelled as possibly inaccurate, summaries are labelled as rule-based or AI-generated with limitations, and no route diagnoses, prescribes or makes clinical decisions.",
     "license": {
       "name": "MIT"
     }
@@ -78,6 +78,10 @@
     {
       "name": "Analytics",
       "description": "Facility-scoped Predictive Intelligence forecasts, explanations, recorded history and unvalidated advisory signals"
+    },
+    {
+      "name": "Documents",
+      "description": "Private encrypted medical document upload, classification, provider-independent OCR, structured extraction, labelled summaries, consent-based sharing, versions, retry, deletion and access audit logs"
     }
   ],
   "paths": {
@@ -6018,6 +6022,960 @@
           }
         }
       }
+    },
+    "/documents/status": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Document Intelligence capability status",
+        "description": "Requires authentication. Reports OCR and summary provider status honestly (NOT_CONFIGURED by default), storage encryption and public URL policy, limits, document types and limitations.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Document capability status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentsStatusResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/documents": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "List own documents",
+        "description": "Requires documents.manage.own. Returns metadata of the caller-owned non-deleted documents and limitations. Contents are never included.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "LAB_REPORT",
+                "PRESCRIPTION",
+                "DISCHARGE_SUMMARY",
+                "MEDICAL_CERTIFICATE",
+                "BLOOD_REPORT",
+                "OTHER"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "UPLOADED",
+                "PROCESSING",
+                "PROCESSED",
+                "PROCESSED_NO_OCR",
+                "FAILED",
+                "QUARANTINED",
+                "DELETED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Own documents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Upload a medical document",
+        "description": "Requires documents.manage.own. Raw request body must be PDF, PNG or JPEG with a matching extension in X-File-Name. Validates size, magic bytes, extension mismatch, double extensions, embedded scripts/launch actions, SVG/HTML content and archive/executable signatures. Stores encrypted bytes outside the web root. Runs provider-independent processing: OCR NOT_CONFIGURED returns 201 with status PROCESSED_NO_OCR and error OCR_NOT_CONFIGURED; provider failure returns 201 with status FAILED and error OCR_FAILED. File contents are never logged. Metadata and query values must be strict.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "LAB_REPORT",
+                "PRESCRIPTION",
+                "DISCHARGE_SUMMARY",
+                "MEDICAL_CERTIFICATE",
+                "BLOOD_REPORT",
+                "OTHER"
+              ],
+              "default": "OTHER"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            }
+          },
+          {
+            "name": "description",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 500
+            }
+          },
+          {
+            "name": "patientId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "facilityKind",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "HOSPITAL",
+                "BLOOD_BANK"
+              ]
+            }
+          },
+          {
+            "name": "facilityId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-File-Name",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "URL-encoded original file name with allowed extension."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/pdf": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Document stored and processed or labelled NOT_CONFIGURED/FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentUploadResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/documents/shared": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "List documents shared with me or my active facility",
+        "description": "Requires documents.read plus an active non-expired owner consent share to the caller or to an active staff-linked facility. Read-only metadata only; contents are not included.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "LAB_REPORT",
+                "PRESCRIPTION",
+                "DISCHARGE_SUMMARY",
+                "MEDICAL_CERTIFICATE",
+                "BLOOD_REPORT",
+                "OTHER"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Shared documents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedDocumentListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/documents/{id}": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Read document detail with labelled extraction and summary",
+        "description": "Owner needs documents.manage.own. Non-owner needs documents.read and an active consent share to the user or an active staff-linked facility; a share without permission returns 403, all other unauthorized access returns 404 and is logged as denied. Returns metadata, latest extraction with OCR status, structured fields, labelled summary and limitations. Access is logged; contents are never logged to application logs.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Document detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Delete a document",
+        "description": "Requires documents.manage.own and ownership. Removes encrypted file bytes for all versions immediately and revokes active shares; metadata, version rows and audit/access logs are kept. Non-owners get 404.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentDeleteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Document deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDeleteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/documents/{id}/content": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Download stored document bytes through an authenticated endpoint",
+        "description": "Owner or authorized shared reader (documents.read plus active consent share). No public URL exists. Response has private no-store cache, nosniff and sandbox CSP headers. Download is logged with role and size, never content.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stored document bytes",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/documents/{id}/retry": {
+      "post": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Retry processing after failure or OCR NOT_CONFIGURED",
+        "description": "Requires documents.manage.own and ownership. Allowed only when status is FAILED or PROCESSED_NO_OCR. Increments attemptCount, reruns provider-independent processing for the latest version and logs audit/access entries. Other statuses return 409.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Retry result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentUploadResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/documents/{id}/versions": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "List document version history",
+        "description": "Requires documents.manage.own and ownership. Returns metadata of every stored file version.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Version history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentVersionsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Upload a new document version",
+        "description": "Requires documents.manage.own and ownership. Same validation as upload. Stores the new encrypted version, updates latest metadata and reprocesses; older extraction rows stay in history while only the latest version is presented as current.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            }
+          },
+          {
+            "name": "note",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 300
+            }
+          },
+          {
+            "name": "X-File-Name",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/pdf": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "New version stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentUploadResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/documents/{id}/share": {
+      "post": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Grant a consent-based share",
+        "description": "Requires documents.manage.own and ownership. Body must contain consent: true, exactly one target (sharedWithUserId or facility kind+id) and optional bounded expiresInDays (default 7, max configured). Creates a DocumentShare row and audit entry. Revocation is immediate.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentShareRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Share granted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentShareResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/documents/{id}/shares": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "List shares created for a document",
+        "description": "Requires documents.manage.own and ownership. Returns share targets, consent version, expiry, revocation state and active flag.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Document shares",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentSharesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/documents/{id}/shares/{shareId}": {
+      "delete": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Revoke a share immediately",
+        "description": "Requires documents.manage.own and ownership. Marks the share revoked and logs audit/access entries. Shared users lose access at once; repeated revoke returns 409.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "shareId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Share revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentShareResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/documents/{id}/access-log": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Read metadata-only document access log",
+        "description": "Allowed for the document owner or an administrator (requests.read.any); others get 403. Returns access events (action, outcome, actor role, metadata, time). Document contents are never stored in logs.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Document access log",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentAccessLogResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -10199,6 +11157,870 @@
           "bloodBankId": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "DocumentsStatusResponse": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "object",
+            "required": [
+              "ocr",
+              "summary",
+              "storage",
+              "maxUploadBytes",
+              "retentionDays",
+              "shareMaxDays",
+              "allowedMimeTypes",
+              "documentTypes",
+              "limitations"
+            ],
+            "properties": {
+              "ocr": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "CONFIGURED",
+                      "NOT_CONFIGURED"
+                    ]
+                  },
+                  "configured": {
+                    "type": "boolean"
+                  },
+                  "provider": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                }
+              },
+              "summary": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string"
+                  },
+                  "provider": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "string"
+                  }
+                }
+              },
+              "storage": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "type": "string"
+                  },
+                  "encryptedAtRest": {
+                    "type": "boolean"
+                  },
+                  "publicUrls": {
+                    "type": "boolean",
+                    "const": false
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                }
+              },
+              "classifier": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "structuredExtraction": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "consent": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "allowedMimeTypes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "documentTypes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "maxUploadBytes": {
+                "type": "integer"
+              },
+              "retentionDays": {
+                "type": "integer"
+              },
+              "shareMaxDays": {
+                "type": "integer"
+              },
+              "limitations": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Document": {
+        "type": "object",
+        "required": [
+          "id",
+          "ownerId",
+          "type",
+          "title",
+          "status",
+          "version",
+          "mimeType",
+          "sizeBytes",
+          "checksumSha256",
+          "encryptedAtRest",
+          "classification",
+          "retentionUntil",
+          "attemptCount",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patientId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "facility": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "LAB_REPORT",
+              "PRESCRIPTION",
+              "DISCHARGE_SUMMARY",
+              "MEDICAL_CERTIFICATE",
+              "BLOOD_REPORT",
+              "OTHER"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "UPLOADED",
+              "PROCESSING",
+              "PROCESSED",
+              "PROCESSED_NO_OCR",
+              "FAILED",
+              "QUARANTINED",
+              "DELETED"
+            ]
+          },
+          "version": {
+            "type": "integer"
+          },
+          "mimeType": {
+            "type": "string",
+            "enum": [
+              "application/pdf",
+              "image/png",
+              "image/jpeg"
+            ]
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "checksumSha256": {
+            "type": "string"
+          },
+          "encryptedAtRest": {
+            "type": "boolean"
+          },
+          "storageProvider": {
+            "type": "string"
+          },
+          "classification": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "source": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "confidence": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "retentionUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "retentionExpired": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          },
+          "attemptCount": {
+            "type": "integer"
+          },
+          "lastProcessedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "deletedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DocumentExtraction": {
+        "type": "object",
+        "required": [
+          "available",
+          "version",
+          "ocrStatus",
+          "ocrProvider",
+          "textLength",
+          "limitations"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "ocrStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_CONFIGURED",
+              "SUCCEEDED",
+              "FAILED"
+            ]
+          },
+          "ocrProvider": {
+            "type": "string"
+          },
+          "ocrError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "textLength": {
+            "type": "integer"
+          },
+          "ocrConfidence": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "OCR text, labelled as possibly inaccurate; null unless OCR succeeded."
+          },
+          "textLabel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "structuredFields": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true,
+            "description": "Pattern-based suggestions; never clinical decisions."
+          },
+          "summary": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "generatedBy": {
+                "type": "string",
+                "enum": [
+                  "DETERMINISTIC",
+                  "AI",
+                  "EXTERNAL"
+                ]
+              },
+              "providerStatus": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "limitations": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "limitations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "createdAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "classification": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "DocumentUploadResponse": {
+        "type": "object",
+        "required": [
+          "document",
+          "extraction"
+        ],
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/Document"
+          },
+          "extraction": {
+            "$ref": "#/components/schemas/DocumentExtraction"
+          }
+        }
+      },
+      "DocumentDetailResponse": {
+        "type": "object",
+        "required": [
+          "document",
+          "extraction",
+          "access",
+          "limitations"
+        ],
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/Document"
+          },
+          "extraction": {
+            "$ref": "#/components/schemas/DocumentExtraction"
+          },
+          "access": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "type": "string",
+                "enum": [
+                  "OWNER",
+                  "SHARED",
+                  "ADMIN_SHARED"
+                ]
+              },
+              "canManage": {
+                "type": "boolean"
+              }
+            }
+          },
+          "limitations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "DocumentListResponse": {
+        "type": "object",
+        "required": [
+          "items",
+          "count",
+          "limitations"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Document"
+            }
+          },
+          "count": {
+            "type": "integer"
+          },
+          "limitations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SharedDocument": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Document"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "access": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "const": "SHARED"
+                  },
+                  "canManage": {
+                    "type": "boolean",
+                    "const": false
+                  },
+                  "sharedVia": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "shareExpiresAt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "SharedDocumentListResponse": {
+        "type": "object",
+        "required": [
+          "items",
+          "count",
+          "limitations"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedDocument"
+            }
+          },
+          "count": {
+            "type": "integer"
+          },
+          "limitations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "DocumentVersionsResponse": {
+        "type": "object",
+        "required": [
+          "documentId",
+          "items"
+        ],
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "currentVersion": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "version": {
+                  "type": "integer"
+                },
+                "mimeType": {
+                  "type": "string"
+                },
+                "sizeBytes": {
+                  "type": "integer"
+                },
+                "checksumSha256": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "uploadedById": {
+                  "type": "string"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      },
+      "DocumentShare": {
+        "type": "object",
+        "required": [
+          "id",
+          "documentId",
+          "target",
+          "consentVersion",
+          "expiresAt",
+          "active",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "USER",
+                  "FACILITY"
+                ]
+              },
+              "userId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "facilityKind": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "HOSPITAL",
+                  "BLOOD_BANK",
+                  null
+                ]
+              },
+              "facilityId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              }
+            }
+          },
+          "consentVersion": {
+            "type": "string"
+          },
+          "consentGrantedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DocumentShareRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "consent"
+        ],
+        "properties": {
+          "sharedWithUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sharedWithFacilityKind": {
+            "type": "string",
+            "enum": [
+              "HOSPITAL",
+              "BLOOD_BANK"
+            ]
+          },
+          "sharedWithFacilityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "consent": {
+            "type": "boolean",
+            "const": true,
+            "description": "Explicit owner consent is required."
+          },
+          "consentVersion": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "expiresInDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          }
+        }
+      },
+      "DocumentShareResponse": {
+        "type": "object",
+        "required": [
+          "share"
+        ],
+        "properties": {
+          "share": {
+            "$ref": "#/components/schemas/DocumentShare"
+          }
+        }
+      },
+      "DocumentSharesResponse": {
+        "type": "object",
+        "required": [
+          "documentId",
+          "items"
+        ],
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentShare"
+            }
+          }
+        }
+      },
+      "DocumentDeleteRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 300
+          }
+        }
+      },
+      "DocumentDeleteResponse": {
+        "type": "object",
+        "required": [
+          "deleted",
+          "documentId",
+          "deletedAt",
+          "versionsRemoved",
+          "sharesRevoked",
+          "metadataRetained"
+        ],
+        "properties": {
+          "deleted": {
+            "type": "boolean",
+            "const": true
+          },
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deletedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "versionsRemoved": {
+            "type": "integer"
+          },
+          "sharesRevoked": {
+            "type": "integer"
+          },
+          "metadataRetained": {
+            "type": "boolean",
+            "const": true
+          },
+          "retentionRule": {
+            "type": "string"
+          }
+        }
+      },
+      "DocumentAccessLogEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "action",
+          "outcome",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "ALLOWED",
+              "DENIED"
+            ]
+          },
+          "actorId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actorRole": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "metadata": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DocumentAccessLogResponse": {
+        "type": "object",
+        "required": [
+          "documentId",
+          "items",
+          "note"
+        ],
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentAccessLogEntry"
+            }
+          },
+          "note": {
+            "type": "string"
           }
         }
       },

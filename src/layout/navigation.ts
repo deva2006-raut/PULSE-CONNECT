@@ -8,6 +8,7 @@ export type AppView =
   | 'directory'
   | 'admin'
   | 'predictive'
+  | 'documents'
   | 'assistant'
   | 'account'
 
@@ -32,6 +33,10 @@ export function canViewDonor(user: UserPublic): boolean {
 
 export function canViewPredictive(user: UserPublic): boolean {
   return hasPermission(user, 'analytics.read')
+}
+
+export function canViewDocuments(user: UserPublic): boolean {
+  return hasPermission(user, 'documents.manage.own') || hasPermission(user, 'documents.read')
 }
 
 export function canViewFacilities(user: UserPublic): boolean {

@@ -174,7 +174,8 @@ export default function BloodBankHome() {
                   { label: 'Transfers', text: `${dash.transfers.outgoingOpen} outgoing · ${dash.transfers.incomingOpen} incoming open`, icon: 'swap-horizontal-outline', href: '/app/transfers' as const },
                   { label: 'Request queue', text: 'Hospital SOS requests in view', icon: 'list-outline', href: '/app/requests' as const },
                   { label: 'Predictive intelligence', text: 'Advisory depletion and demand forecasts', icon: 'analytics-outline', href: '/app/predictive' as const },
-                ] as Array<{ label: string; text: string; icon: IoniconName; href: '/app/inventory' | '/app/transfers' | '/app/requests' | '/app/predictive' }>
+                  { label: 'Documents', text: 'Shared patient documents', icon: 'document-text-outline', href: '/app/documents' as const },
+                ] as Array<{ label: string; text: string; icon: IoniconName; href: '/app/inventory' | '/app/transfers' | '/app/requests' | '/app/predictive' | '/app/documents' }>
               ).map(item => (
                 <Card key={item.label} onPress={() => router.push(item.href)} style={{ flex: 1, minWidth: 150 }} padding={14}>
                   <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center', marginBottom: 9 }}>

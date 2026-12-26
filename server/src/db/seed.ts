@@ -39,6 +39,8 @@ const PERMISSIONS: ReadonlyArray<{ code: string; description: string }> = [
   { code: 'audit.read', description: 'Read the audit log.' },
   { code: 'donations.manage', description: 'Record and verify donations and campaigns.' },
   { code: 'analytics.read', description: 'Read analytics and predictions.' },
+  { code: 'documents.manage.own', description: 'Upload, manage, share and delete own healthcare documents.' },
+  { code: 'documents.read', description: 'Read healthcare documents explicitly shared with the account or linked facility.' },
   { code: 'hospital_staff.manage', description: 'Invite, deactivate and list staff of the own hospital.' },
   { code: 'bloodbank_staff.manage', description: 'Invite, deactivate and list staff of the own blood bank.' },
   { code: 'matches.respond', description: 'Accept or decline a donor match offered to the own donor profile.' },
@@ -56,13 +58,13 @@ const ROLES: ReadonlyArray<{
     code: 'DONOR',
     name: 'Donor',
     description: 'Volunteer donor who can manage their own profile and respond to matches.',
-    permissions: ['donors.manage.self', 'matches.respond'],
+    permissions: ['donors.manage.self', 'matches.respond', 'documents.manage.own', 'documents.read'],
   },
   {
     code: 'PATIENT',
     name: 'Patient / Attendant',
     description: 'Creates blood requests for themselves or a patient they attend.',
-    permissions: ['requests.create', 'requests.cancel.own'],
+    permissions: ['requests.create', 'requests.cancel.own', 'documents.manage.own', 'documents.read'],
   },
   {
     code: 'HOSPITAL_STAFF',
@@ -78,6 +80,8 @@ const ROLES: ReadonlyArray<{
       'transfers.manage',
       'donations.manage',
       'analytics.read',
+      'documents.manage.own',
+      'documents.read',
     ],
   },
   {
@@ -95,6 +99,8 @@ const ROLES: ReadonlyArray<{
       'transfers.manage',
       'donations.manage',
       'analytics.read',
+      'documents.manage.own',
+      'documents.read',
     ],
   },
   {
@@ -108,6 +114,8 @@ const ROLES: ReadonlyArray<{
       'transfers.manage',
       'donations.manage',
       'analytics.read',
+      'documents.manage.own',
+      'documents.read',
     ],
   },
   {
@@ -122,6 +130,8 @@ const ROLES: ReadonlyArray<{
       'transfers.manage',
       'donations.manage',
       'analytics.read',
+      'documents.manage.own',
+      'documents.read',
     ],
   },
   {

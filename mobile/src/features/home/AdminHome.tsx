@@ -117,6 +117,22 @@ export default function AdminHome() {
                 </View>
               </Card>
             ) : null}
+            {hasPermission('documents.read') ? (
+              <Card onPress={() => router.push('/app/documents')} padding={14} accessibilityLabel="Open document intelligence">
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 11 }}>
+                  <View style={{ width: 38, height: 38, borderRadius: 11, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+                    <Ionicons name="document-text-outline" size={19} color={c.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <AppText variant="bodyStrong">Document intelligence</AppText>
+                    <AppText variant="caption" color="muted" style={{ marginTop: 2 }}>
+                      Review own documents and documents shared by explicit consent. Access is logged.
+                    </AppText>
+                  </View>
+                  <Ionicons name="chevron-forward" size={17} color={c.textMuted} />
+                </View>
+              </Card>
+            ) : null}
             {hasPermission('flags.review') ? (
               <Card onPress={() => router.push('/app/trustguard')} padding={14} accessibilityLabel="Open TrustGuard AI review queue">
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 11 }}>

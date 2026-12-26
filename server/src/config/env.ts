@@ -60,6 +60,16 @@ const envSchema = z.object({
   AI_RATE_LIMIT_PER_HOUR: optional(z.coerce.number().int().min(1).max(1000).default(30)),
   AI_TOOL_TIMEOUT_MS: optional(z.coerce.number().int().min(500).max(30000).default(5000)),
   AI_CONTEXT_MESSAGES: optional(z.coerce.number().int().min(2).max(40).default(10)),
+  // Milestone H: Document Intelligence. Local encrypted storage; upload limits and retention.
+  DOCUMENT_STORAGE_DIR: optional(z.string().trim().min(1).max(500).default('./var/documents')),
+  DOCUMENT_MAX_UPLOAD_BYTES: optional(z.coerce.number().int().min(1024).max(25 * 1024 * 1024).default(10 * 1024 * 1024)),
+  DOCUMENT_RETENTION_DAYS: optional(z.coerce.number().int().min(1).max(3650).default(365)),
+  DOCUMENT_SHARE_MAX_DAYS: optional(z.coerce.number().int().min(1).max(365).default(90)),
+  // Optional external OCR provider. Empty means NOT_CONFIGURED; no paid provider is active by default.
+  DOCUMENT_OCR_PROVIDER: optional(z.string().trim().min(1).max(60).optional()),
+  DOCUMENT_OCR_BASE_URL: optional(z.string().trim().min(1).max(500).optional()),
+  DOCUMENT_OCR_API_KEY: optional(z.string().trim().min(1).max(500).optional()),
+  DOCUMENT_OCR_TIMEOUT_MS: optional(z.coerce.number().int().min(1000).max(60000).default(15000)),
 })
 
 const parsed = envSchema.safeParse(process.env)

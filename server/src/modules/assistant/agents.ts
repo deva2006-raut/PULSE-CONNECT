@@ -10,7 +10,7 @@ export const AGENTS: Record<AgentId, AgentDefinition> = {
     code: 'G',
     name: 'General Conversation Agent',
     description: 'Greets users, explains the platform, routes operational questions and guides safe navigation.',
-    allowedTools: ['get_my_profile'],
+    allowedTools: ['get_my_profile', 'get_my_documents', 'get_shared_documents', 'get_document_summary'],
     defaultTool: 'get_my_profile',
     requiredPermissions: [],
   },
@@ -159,6 +159,12 @@ const WRITE_INTENTS: Array<{ pattern: RegExp; target: string; label: string; des
     label: 'Open inventory planning',
     description: 'Forecasts and recommendations are advisory. PULSE AI cannot purchase, reserve, discard, issue or transfer stock; authorised staff decide and confirm every inventory action.',
   },
+  {
+    pattern: /\b(upload|attach|delete|remove|share|unshare|revoke|replace|rename|retry)\b[^.!?]{0,35}\b(document|documents|medical report|lab report|blood report|prescription|discharge summary|certificate|file)\b/i,
+    target: 'documents',
+    label: 'Open Document Intelligence',
+    description: 'Uploads, versions, sharing, retries and deletions stay in the owner-controlled Document Intelligence screen. Sharing requires explicit patient consent. PULSE AI cannot upload, share, revoke, retry or delete documents.',
+  },
 ]
 
 export interface WriteIntent {
@@ -266,6 +272,27 @@ export function routeMessage(
     return result
   }
 
+  // 4c. Document Intelligence (read-only; owner metadata, shared metadata and stored summaries only).
+  if (/\b(documents?|medical records?|lab reports?|blood reports?|prescriptions?|discharge summar(y|ies)|medical certificates?|ocr text|uploaded files?|document summary|report summary|report status)\b|(दस्तऐवज|कागदपत्र|रिपोर्ट|प्रिस्क्रिप्शन|औषधाची चिठ्ठी)/iu.test(lower)) {
+    const documentUuid = text.match(UUID_PATTERN)?.[0]
+    if (documentUuid) {
+      const calls = pickTool('general', 'get_document_summary', { documentId: documentUuid }, allowed)
+      const result = finish('general', 'document_summary', calls, 0.9)
+      if (calls.length === 0) return { ...result, permissionGap: true }
+      return result
+    }
+    if (/\b(shared with me|shared documents?|documents? shared|documents? from (the )?(hospital|clinic)|patient documents?)\b/i.test(lower)) {
+      const calls = pickTool('general', 'get_shared_documents', { limit: 10 }, allowed)
+      const result = finish('general', 'shared_documents', calls, 0.85)
+      if (calls.length === 0) return { ...result, permissionGap: true }
+      return result
+    }
+    const calls = pickTool('general', 'get_my_documents', { limit: 10 }, allowed)
+    const result = finish('general', 'my_documents', calls, 0.85)
+    if (calls.length === 0) return { ...result, permissionGap: true }
+    return result
+  }
+
   // 5. Blood bank inventory and alerts.
   if (/\b(inventory|stock|low stock|low inventory|out of stock|stock alerts?|blood bank alerts?|reservations?|expir(y|ing|ed)|threshold|shortage|available blood|units? (left|available)|which blood (groups?|components?))\b|(स्टॉक|इन्व्हेंटरी|शिल्लक|रक्तपेढी|संग्रह|साठा)/iu.test(lower)) {
     if (/\b(low|alert|alerts|shortage|expir|threshold|near expiry|critical)\b|(कमी|अलर्ट|शिल्लक|संपणार)/iu.test(lower)) {
@@ -340,6 +367,8 @@ export function suggestedPrompts(actor: AssistantActor): string[] {
   if (actor.permissions.includes('users.manage')) prompts.push('Summarize user accounts by role and status')
   if (actor.permissions.includes('flags.review')) prompts.push('Show the TrustGuard flag summary')
   if (actor.permissions.includes('analytics.read')) prompts.push('Which blood components may face shortages?')
+  if (actor.permissions.includes('documents.manage.own')) prompts.push('Show my uploaded documents and their processing status')
+  if (actor.permissions.includes('documents.read')) prompts.push('Show documents shared with me')
   if (!actor.permissions.includes('requests.create')) prompts.push('Can you help me find a verified hospital?')
   prompts.push('What can PULSE AI help with?')
   return [...new Set(prompts)].slice(0, 6)

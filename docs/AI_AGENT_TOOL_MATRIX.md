@@ -1,10 +1,10 @@
-# PULSE AI — Agent and Tool Matrix (Milestone D, updated in Milestone E/F/G)
+# PULSE AI — Agent and Tool Matrix (Milestone D, updated in Milestone E/F/G/H)
 
-Date: 2026-12-25  
+Date: 2026-12-26  
 Source: `server/src/modules/assistant/agents.ts`, `server/src/modules/assistant/tools.ts`, `server/src/modules/assistant/engine.ts`  
 Related: [`PULSE_AI_ARCHITECTURE.md`](PULSE_AI_ARCHITECTURE.md), [`AI_SECURITY_AND_SAFETY.md`](AI_SECURITY_AND_SAFETY.md), [`TRUSTGUARD_AI.md`](TRUSTGUARD_AI.md)
 
-Milestone F adds one read-only tool, `get_trustguard_summary` (admin agent, `flags.review`, aggregate counts only). Milestone G adds three read-only predictive tools to agent E: `get_predictive_overview`, `get_blood_demand_forecast` and `get_inventory_forecast`, all gated on `analytics.read` and always labelled unvalidated. Milestone E added platform voice on the client; the server tool catalogue remains read-only.
+Milestone F adds one read-only tool, `get_trustguard_summary` (admin agent, `flags.review`, aggregate counts only). Milestone G adds three read-only predictive tools to agent E: `get_predictive_overview`, `get_blood_demand_forecast` and `get_inventory_forecast`, all gated on `analytics.read` and always labelled unvalidated. Milestone H adds three read-only document tools to agent G: `get_my_documents` (`documents.manage.own`), `get_shared_documents` (`documents.read`) and `get_document_summary` (either document permission, handler enforces ownership/share). No raw OCR text is returned to the AI engine, and document write intents (upload, share, revoke, delete, retry, edit) are blocked with navigation guidance only. Milestone E added platform voice on the client; the server tool catalogue remains read-only.
 
 All tools are **read-only** (`readOnly: true`). Milestone D has no write tools, no SQL tool, no URL-fetch tool and no unrestricted database access. Every tool calls an existing backend service that already enforces ownership, facility scope and permission checks. Tool outputs are projections with minimal fields and are deep-redacted before reaching the engine, provider or client.
 
@@ -20,9 +20,9 @@ Each agent is a logical, independently testable module: metadata + tool allowlis
 | D | `donor` | Donor Intelligence Agent | Own donor profile, availability, consents and matching readiness; own donation offers. | Profile: `donors.manage.self`; offers: `matches.respond` | `get_my_donor_profile`, `get_my_donor_matches` | `get_my_donor_matches` | "Do I have any pending donation offers?", "Show my donor profile and consent status" | Shows offers with request code/status/blood group/component/hospital/coarse location and response state; profile shows availability, verification, matching readiness, coarse area and consents. Not final eligibility. |
 | E | `network` | Network & Predictive Intelligence Agent | Verified network aggregate availability (including zero-unit data gaps), authorized transfers, and advisory predictive forecasts. | `transfers.manage` and `analytics.read` | `get_network_availability`, `get_verified_hospitals`, `get_my_transfers`, `get_predictive_overview`, `get_blood_demand_forecast`, `get_inventory_forecast` | `get_network_availability` | "Summarize verified network availability", "Show my transfers", "Which blood components may face shortages?", "Which inventory may need attention?", "What is the expected demand trend?", "Which facilities show increasing demand?" | Summarizes listed verified facilities, cleared available unit totals and transfers; predictive answers show confidence, data status, horizon, model version, signals and limitations, and state that forecasts are unvalidated. Write-style questions (restock, auto-reserve, purchase, place order) return navigation guidance only. |
 | F | `admin` | Administrative Intelligence Agent | Pending facility verification queue, bounded account summary and read-only TrustGuard flag counts for administrators. | `verifications.review` or `users.manage` or `flags.review` | `get_pending_facility_verifications`, `get_authorized_user_summary`, `get_trustguard_summary` | `get_pending_facility_verifications` | "Show facilities waiting for verification", "List user accounts by role and status", "Show the TrustGuard flag summary" | Lists pending facilities with kind, status and coarse location; lists account sample with name/status/roles/creation date only (no email, phone, password data); TrustGuard summary returns aggregate flag counts by status/severity/rule only (no identifiers, evidence, notes or history). Read-only; cannot approve, change accounts, review flags or enforce anything. |
-| G | `general` | General Conversation Agent | Greets, explains the platform, handles unsupported questions safely and returns starter prompts/navigation. | None (every signed-in user) | `get_my_profile` | `get_my_profile` | "Hello", "What can you do?", "Who am I signed in as?", unsupported free-form text | Greeting/help/fallback text, role-aware suggested navigation actions. Free-form questions that need a provider return an honest fallback when NOT_CONFIGURED. |
+| G | `general` | General Conversation Agent | Greets, explains the platform, handles unsupported questions safely, returns starter prompts/navigation and read-only document metadata/summary for the caller's own or consented-shared documents. | None for profile; `documents.manage.own` for own documents; `documents.read` for shared documents | `get_my_profile`, `get_my_documents`, `get_shared_documents`, `get_document_summary` | `get_my_profile` | "Hello", "What can you do?", "Who am I signed in as?", "Show my uploaded documents", "Which documents are shared with me?", "Summarize my document <uuid>" | Greeting/help/fallback text, role-aware suggested navigation actions. Document answers show metadata, status, OCR NOT_CONFIGURED/FAILED labels, structured field suggestions, labelled summary and limitations only — never raw OCR text. Without permission, a permission-gap reply runs no tool. Free-form questions that need a provider return an honest fallback when NOT_CONFIGURED. |
 
-## 2. Tool catalogue (17 read-only tools)
+## 2. Tool catalogue (20 read-only tools)
 
 | Tool | Agent | Required permission | Input schema (strict) | Existing service (ownership/scope enforced there) | Output projection | Failure behaviour |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -43,6 +43,9 @@ Each agent is a logical, independently testable module: metadata + tool allowlis
 | `get_predictive_overview` | network | `analytics.read` | `{ horizonDays: 1–30, default 7 }` | `getAnalyticsOverview` (`analytics/service.ts`) | Scope-scoped totals, advisory shortage and inventory attention lists, increasing-demand facilities, emergency warning level, aggregate donor trend, confidence levels, limitations | `FORBIDDEN` without `analytics.read`; safe error |
 | `get_blood_demand_forecast` | network | `analytics.read` | `{ horizonDays: 1–30, hospitalId?: uuid, bloodBankId?: uuid }` | `getBloodDemandForecast` | Forecast units, separate history/forecast points, trend, confidence, shortage signal, signals and limitations; no blood bank stock for hospital users | `FORBIDDEN` without `analytics.read`; scope refusal; safe error |
 | `get_inventory_forecast` | network | `analytics.read` | `{ horizonDays: 1–30, bloodBankId?: uuid }` | `getInventoryForecast` | Usable units, expiry buckets, depletion days, review levels, confidence, `MISSING_INVENTORY_DATA` when no rows; no stock changes | `FORBIDDEN` without `analytics.read` or without bank scope; safe error |
+| `get_my_documents` | general | `documents.manage.own` | `{ limit: 1–25, default 10 }` | `listOwnDocuments` | Own document metadata only: id, type, title, status, version, classification label, error code, retention state, limitations; no OCR text, summary or file bytes | `FORBIDDEN` without `documents.manage.own` (permission-gap reply, no tool); safe error |
+| `get_shared_documents` | general | `documents.read` | `{ limit: 1–25, default 10 }` | `listSharedDocuments` | Active consent-shared metadata plus access label and share expiry; service still enforces active consent and facility staff links; no OCR text | `FORBIDDEN` without `documents.read`; safe error |
+| `get_document_summary` | general | either document permission (handler enforces ownership/share) | `{ documentId: uuid }` | `getDocumentDetail` (service ownership/consent check) | Document metadata, OCR status, structured field suggestions, labelled summary (rule-based/AI + limitations), access role; **raw OCR text removed before output** | 404 for non-owned/unshared documents; safe error; write intents blocked |
 
 ### Tool execution guarantees (enforced in `ToolRegistry`)
 
@@ -53,7 +56,7 @@ Each agent is a logical, independently testable module: metadata + tool allowlis
 5. **Output redaction:** `sanitizeToolOutput` removes keys matching password/secret/token/authorization/cookie/encrypted/aadhaar/pan/latitude/longitude/contactPhone/phone/email/address/ipHash/userAgent/documentRef/apiKey, redacts embedded emails, phones, JWTs, bearer tokens and long hex strings, and bounds depth/array size/string length.
 6. **Safe errors:** service `AppError` 403/404/400 map to safe codes and fixed messages; internal error text is not returned.
 7. **Audit:** one `AI_TOOL_CALLED` row per execution with `{ tool, ok, durationMs, errorCode?, agent, conversationId }` only. No arguments, result data or user text are logged or audited.
-8. **No writes:** every tool definition has `readOnly: true`; there is no create/update/delete/approve/reserve/dispatch tool. Tests assert the 14-tool catalogue and that agent allowlists are subsets of it. `get_trustguard_summary` is aggregate-only and never returns account, patient or donor details or review notes.
+8. **No writes:** every tool definition has `readOnly: true`; there is no create/update/delete/approve/reserve/dispatch/share/upload tool. Tests assert the 20-tool catalogue and that agent allowlists are subsets of it. `get_trustguard_summary` is aggregate-only and never returns account, patient or donor details or review notes.
 
 ## 3. Deterministic router summary
 
@@ -69,6 +72,7 @@ Order of checks (first match wins):
 7. Network/aggregate/verified facilities/overall availability/data gaps → network availability.
 8. Hospital/clinic wording → hospital dashboard (dashboard/our hospital/incoming wording) or verified hospital directory.
 9. Transfers → network `get_my_transfers`.
+9a. Documents: "summarize/explain document <uuid>" or document-summary wording → general `get_document_summary`; "documents shared with me/our hospital" → `get_shared_documents`; "my documents/uploaded documents" → `get_my_documents`. Missing permission returns a permission gap with no tool. Upload/share/revoke/delete/retry document wording is blocked earlier as a write intent.
 10. Greeting/thanks/what-can-you-do/help → general greeting or help.
 11. Multi-turn follow-up with a previous specialist agent → same agent's default tool.
 12. Otherwise → general fallback.
@@ -85,6 +89,7 @@ Write intents are checked **before** routing and return guidance only:
 | Approve/reject/verify facility, hospital, blood bank, transfer | `verify` | Deterministic refusal + navigation; no tool |
 | Ban/unban/block/suspend/deactivate/activate/change user, account, status or roles | `users` | Deterministic refusal + navigation; no tool; PULSE AI never bans or suspends accounts |
 | Clear/confirm/escalate/review/reopen/dismiss a flag or TrustGuard investigation | `admin` (web admin console; Android `/app/trustguard`) | Deterministic refusal + navigation; no tool; a human reviewer with `flags.review` must act with notes and audit |
+| Upload, share, revoke, delete or retry a document | `documents` (web Documents screen; Android `/app/documents`) | Deterministic refusal + navigation; no tool; the owner must act in the Documents screen with explicit consent |
 
 ## 4. Role visibility examples
 
@@ -94,7 +99,7 @@ Write intents are checked **before** routing and return guidance only:
 | DONOR (`requests.create`, `matches.respond`, `donors.manage.self`, ...) | above + donor | No facility, inventory or network data. |
 | HOSPITAL_STAFF / HOSPITAL_ADMIN | above + hospital dashboard, network/transfers where `transfers.manage` is held | Hospital scope enforced by services. |
 | BLOOD_BANK_STAFF / BLOOD_BANK_ADMIN | emergency, hospital, blood_bank, network | Bank scope enforced by services. |
-| ADMIN (all 20 permissions) | all seven agents | Can still only read; no approval or account changes through PULSE AI. |
+| ADMIN (all 22 permissions) | all seven agents | Can still only read; no approval or account changes through PULSE AI. Admin document tools still require an active consent share or ownership. |
 
 The authoritative permission list is in the database seed (`server/src/db/seed.ts`); the router/agent checks above were verified by unit tests with synthetic actors.
 
@@ -103,7 +108,7 @@ The authoritative permission list is in the database seed (`server/src/db/seed.t
 | Item | Status | Evidence |
 | --- | --- | --- |
 | Agents A–G registry, permissions, deterministic router and templates | Implemented and tested | `assistant.engine.test.ts` (45 tests), including the exact operational questions for patient, donor, hospital staff, blood bank staff and administrator |
-| 17 read-only tools: allowlist, permission, strict input schema, timeout, redaction, safe errors | Implemented and tested | `assistant.tools.test.ts` (10 tests) and Milestone G `analytics.api.test.ts` covers the 17-tool catalogue, `analytics.read` gating, scoped predictive summaries, no PII, no operational writes and write-intent blocking; `trustguard.review.test.ts` covers `get_trustguard_summary` permission denial, aggregate-only output, no writes and empty-input rejection |
+| 20 read-only tools: allowlist, permission, strict input schema, timeout, redaction, safe errors | Implemented and tested | `assistant.tools.test.ts` (10 tests), `analytics.api.test.ts` covers `analytics.read` gating, scoped predictive summaries, no PII, no operational writes and write-intent blocking; `trustguard.review.test.ts` covers `get_trustguard_summary`; `documents.api.test.ts` covers the 20-tool catalogue, document permission gating, metadata-only output without raw OCR text, read-only access-log writes only, routing, permission gaps and document write-intent blocking |
 | Role and ownership denials | Implemented and tested | Patient/donor denied admin and inventory data with no tool execution; service 403/404 mapped to safe replies; cross-user conversation isolation |
 | Message ordering and ownership in the Prisma store | Implemented and tested with a fake Prisma client; live DB **blocked by environment** | `assistant.conversations.test.ts` (5 tests); no PostgreSQL/Docker/psql available to apply the migration or run real queries |
 | Tool handlers against real services and database | Implemented but runtime-unverified / **Blocked by environment** | No PostgreSQL or Docker; full API suite stops at test DB setup |

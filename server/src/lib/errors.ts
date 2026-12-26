@@ -10,6 +10,11 @@ export type ErrorCode =
   | 'CONFLICT'
   | 'CONSENT_REQUIRED'
   | 'RATE_LIMITED'
+  | 'UNSUPPORTED_MEDIA_TYPE'
+  | 'PAYLOAD_TOO_LARGE'
+  | 'UNSAFE_FILE'
+  | 'NOT_CONFIGURED'
+  | 'GONE'
   | 'INTERNAL_ERROR'
 
 export class AppError extends Error {

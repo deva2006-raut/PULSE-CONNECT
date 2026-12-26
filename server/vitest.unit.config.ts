@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['tests/assistant.*.test.ts', 'tests/trustguard.*.test.ts', 'tests/analytics.*.test.ts'],
+    include: ['tests/assistant.*.test.ts', 'tests/trustguard.*.test.ts', 'tests/analytics.*.test.ts', 'tests/documents.*.test.ts'],
     env: {
       NODE_ENV: 'test',
       APP_MODE: 'demo',

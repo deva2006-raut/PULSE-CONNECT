@@ -104,7 +104,7 @@ Implemented in Phase 5:
 - Audit actions added: `HOSPITAL_REGISTERED`, `HOSPITAL_PROFILE_UPDATED`, `HOSPITAL_VERIFIED`, `HOSPITAL_REJECTED`, `HOSPITAL_VERIFICATION_EXPIRED`, `HOSPITAL_STAFF_LINKED`, `HOSPITAL_STAFF_UPDATED`, `BLOOD_BANK_REGISTERED`, `BLOOD_BANK_PROFILE_UPDATED`, `BLOOD_BANK_VERIFIED`, `BLOOD_BANK_REJECTED`, `BLOOD_BANK_VERIFICATION_EXPIRED`, `BLOOD_BANK_STAFF_LINKED`, `BLOOD_BANK_STAFF_UPDATED`, `INVENTORY_*` and `TRANSFER_*`. Audit metadata excludes patient details, secrets and tokens.
 - No real notifications, external calls, paid services or public deployment are added in Phase 5. Tests and seed data remain synthetic.
 
-Known limits in this phase: no background job for expiry (sweep runs lazily on inventory access and via an explicit endpoint); one transfer per inventory unit (the `TransferItem.inventoryUnitId` unique constraint); documents are stored as reference text only (no file upload pipeline yet); reports endpoints are not implemented.
+Known limits in this phase: no background job for expiry (sweep runs lazily on inventory access and via an explicit endpoint); one transfer per inventory unit (the `TransferItem.inventoryUnitId` unique constraint); Milestone H adds encrypted private document upload/storage with validation, consent sharing, access logs and retention rules, but live PostgreSQL/browser runtime verification is blocked and no external anti-malware scanner is integrated; reports endpoints are not implemented.
 
 ## 3c. Mobile app and donor self-service controls (Phase 6)
 
@@ -134,8 +134,7 @@ Known limits in this phase: no FCM/APNs push registration or background notifica
 - Output DTOs built with explicit field lists. Never return a whole Prisma row.
 - HTTPS in deployed environments; HSTS from Helmet; secure cookies.
 - Frontend renders text through React escaping only. No `dangerouslySetInnerHTML`.
-- File uploads (documents) limited to PDF/JPEG/PNG, size checked, stored outside web root,
-  malware-scanned in production.
+- File uploads (documents, Milestone H) limited to PDF/JPEG/PNG, strict size cap, magic bytes and malicious content/archive/executable checks, encrypted at rest (AES-256-GCM), stored outside web root with opaque keys, served only through authenticated consent-checked endpoints (no public URLs); an external anti-malware scan must be added in production.
 
 ## 6. Data protection (India DPDP Act 2023 awareness)
 

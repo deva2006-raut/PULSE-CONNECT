@@ -27,3 +27,29 @@ export function decryptField(value: string): string {
   decipher.setAuthTag(Buffer.from(tagPart ?? '', 'base64'))
   return Buffer.concat([decipher.update(Buffer.from(dataPart ?? '', 'base64')), decipher.final()]).toString('utf8')
 }
+
+const BUFFER_MAGIC = Buffer.from('PCD1')
+
+/**
+ * App-level AES-256-GCM encryption for stored document bytes. Output layout:
+ * magic(4) + iv(12) + auth tag(16) + ciphertext. Nothing is stored in plain text.
+ */
+export function encryptBuffer(plain: Buffer): Buffer {
+  const iv = randomBytes(IV_BYTES)
+  const cipher = createCipheriv('aes-256-gcm', fieldEncryptionKey, iv)
+  const ciphertext = Buffer.concat([cipher.update(plain), cipher.final()])
+  return Buffer.concat([BUFFER_MAGIC, iv, cipher.getAuthTag(), ciphertext])
+}
+
+export function decryptBuffer(payload: Buffer): Buffer {
+  const headerBytes = BUFFER_MAGIC.length + IV_BYTES + 16
+  if (payload.length < headerBytes || !payload.subarray(0, BUFFER_MAGIC.length).equals(BUFFER_MAGIC)) {
+    throw new Error('Unsupported encrypted document format.')
+  }
+  const iv = payload.subarray(BUFFER_MAGIC.length, BUFFER_MAGIC.length + IV_BYTES)
+  const tag = payload.subarray(BUFFER_MAGIC.length + IV_BYTES, headerBytes)
+  const ciphertext = payload.subarray(headerBytes)
+  const decipher = createDecipheriv('aes-256-gcm', fieldEncryptionKey, iv)
+  decipher.setAuthTag(tag)
+  return Buffer.concat([decipher.update(ciphertext), decipher.final()])
+}

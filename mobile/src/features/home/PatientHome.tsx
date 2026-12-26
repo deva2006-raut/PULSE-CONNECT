@@ -118,6 +118,7 @@ export default function PatientHome() {
           {[
             { label: 'Find hospitals', text: 'Verified hospital directory', icon: 'business-outline' as const, href: '/app/discover' as const, tone: c.primary, soft: c.primarySoft },
             { label: 'Track requests', text: 'Status and timeline', icon: 'git-commit-outline' as const, href: '/app/requests' as const, tone: c.info, soft: c.infoSoft },
+            { label: 'My documents', text: 'Upload and share health documents', icon: 'document-text-outline' as const, href: '/app/documents' as const, tone: c.primary, soft: c.primarySoft },
             { label: 'Account & theme', text: 'Profile, appearance, sign out', icon: 'person-circle-outline' as const, href: '/app/account' as const, tone: c.navy, soft: c.navySoft },
           ].map(action => (
             <Card key={action.label} onPress={() => router.push(action.href)} style={{ flex: 1, minWidth: 150 }} padding={14}>

@@ -14,6 +14,7 @@ import { createAnalyticsRouter } from './modules/analytics/router.ts'
 import { createAssistantRouter } from './modules/assistant/router.ts'
 import { createAuthRouter } from './modules/auth/router.ts'
 import { createBloodBanksRouter } from './modules/bloodbanks/router.ts'
+import { createDocumentsRouter } from './modules/documents/router.ts'
 import { createDonorsRouter } from './modules/donors/router.ts'
 import { createHospitalsRouter } from './modules/hospitals/router.ts'
 import { createInventoryRouter } from './modules/inventory/router.ts'
@@ -89,6 +90,7 @@ export function createApp(options: AppOptions = {}): Express {
     }),
   )
   app.use('/api/v1/analytics', createAnalyticsRouter({ client }))
+  app.use('/api/v1/documents', createDocumentsRouter({ client }))
   app.use('/api/v1/requests', createRequestsRouter({ client, rateLimit: options.requestRateLimit }))
   app.use('/api/v1/matches', createMatchesRouter({ client }))
   app.use('/api/v1/donors', createDonorsRouter({ client }))

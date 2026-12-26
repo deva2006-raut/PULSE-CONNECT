@@ -465,6 +465,51 @@ function renderInventoryForecast(data: Data): string {
   return lines.join('\n')
 }
 
+function renderDocumentList(data: Data): string {
+  const items = asArray(data.items)
+  if (items.length === 0) return 'No documents were found in your authorized scope.'
+  const lines = [`Documents (${items.length}; metadata only, no file contents):`]
+  for (const doc of items.slice(0, 10)) {
+    const classification = asRecord(doc.classification)
+    const error = asRecord(doc.error)
+    lines.push(
+      `- ${asString(doc.title)} · ${asString(doc.type)} · status ${asString(doc.status)} · version ${asNumber(doc.version)} · ${asString(doc.mimeType)} · ${asNumber(doc.sizeBytes)} bytes${asString(classification.source) ? ` · classified by ${asString(classification.source)}` : ''}${asString(error.code) ? ` · processing error ${asString(error.code)}` : ''}`,
+    )
+  }
+  if (items.length > 10) lines.push(`- ... ${items.length - 10} more documents`)
+  lines.push('Metadata only. OCR text, summaries and file bytes are not listed here. Ask for a document id summary. No document was changed.')
+  return lines.join('\n')
+}
+
+function renderDocumentSummary(data: Data): string {
+  const doc = asRecord(data.document)
+  const extraction = asRecord(data.extraction)
+  const summary = asRecord(extraction.summary)
+  const limitations = stringList(extraction.limitations)
+  const lines = [
+    `Document: ${asString(doc.title)} · type ${asString(doc.type)} · status ${asString(doc.status)} · version ${asNumber(doc.version)}`,
+    `- Processing: OCR status ${asString(extraction.ocrStatus)} (${asString(extraction.ocrProvider) || 'no provider'})${asString(extraction.ocrError) ? ` · ${asString(extraction.ocrError)}` : ''} · extracted text ${extraction.textAvailable === true ? `${asNumber(extraction.textLength)} character(s)` : 'not available'}`,
+  ]
+  if (asString(summary.text)) {
+    lines.push(
+      `- Stored summary (${asString(summary.generatedBy)}; provider ${asString(summary.providerStatus)}): ${asString(summary.text).slice(0, 700)}`,
+    )
+  } else {
+    lines.push('- Stored summary: none. No summary was generated for this version.')
+  }
+  const structured = asRecord(extraction.structuredFields)
+  const fields = asArray(structured.fields)
+  if (fields.length > 0) {
+    lines.push('Pattern-based field suggestions (verify against the original; not for diagnosis or treatment):')
+    for (const field of fields.slice(0, 8)) {
+      lines.push(`- ${asString(field.label)}: ${asString(field.value)}${asString(field.unit) ? ` ${asString(field.unit)}` : ''}`)
+    }
+  }
+  if (limitations.length > 0) lines.push(`- Limitations: ${limitations.slice(0, 2).join(' ')}`)
+  lines.push('Raw OCR text and file bytes are not returned here. This is not medical advice. PULSE AI cannot diagnose, prescribe, upload, share or delete documents.')
+  return lines.join('\n')
+}
+
 function renderProfile(data: Data): string {
   const roles = stringList(data.roles)
   return [
@@ -516,6 +561,11 @@ function renderToolData(tool: string, data: Data, intent: string): string {
       return renderBloodDemandForecast(data)
     case 'get_inventory_forecast':
       return renderInventoryForecast(data)
+    case 'get_my_documents':
+    case 'get_shared_documents':
+      return renderDocumentList(data)
+    case 'get_document_summary':
+      return renderDocumentSummary(data)
     default:
       return TXT.en.fallback
   }

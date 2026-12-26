@@ -300,6 +300,7 @@ model User {
   campaignsCreated      DonationCampaign[]    @relation("CampaignCreatedBy")
   auditLogs             AuditLog[]            @relation("AuditActor")
   aiConversations       AiConversation[]
+  documents             MedicalDocument[]     @relation("DocumentOwner")
 
   @@index([status])
 }
@@ -470,8 +471,9 @@ model Patient {
   createdAt               DateTime    @default(now())
   updatedAt               DateTime    @updatedAt
 
-  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   requests     BloodRequest[]
+  documents    MedicalDocument[]
 }
 
 model Hospital {
@@ -1021,4 +1023,151 @@ model AiMessage {
   conversation     AiConversation   @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
   @@index([conversationId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Document Intelligence (Milestone H)
+// ---------------------------------------------------------------------------
+
+enum DocumentType {
+  LAB_REPORT
+  PRESCRIPTION
+  DISCHARGE_SUMMARY
+  MEDICAL_CERTIFICATE
+  BLOOD_REPORT
+  OTHER
+}
+
+enum DocumentStatus {
+  UPLOADED
+  PROCESSING
+  PROCESSED
+  PROCESSED_NO_OCR
+  FAILED
+  QUARANTINED
+  DELETED
+}
+
+model MedicalDocument {
+  id                       String         @id @default(uuid(7)) @db.Uuid
+  ownerId                  String         @db.Uuid
+  patientId                String?        @db.Uuid
+  facilityKind             String?        @db.VarChar(20)
+  facilityId               String?        @db.Uuid
+  type                     DocumentType   @default(OTHER)
+  title                    String         @db.VarChar(160)
+  description              String?        @db.VarChar(500)
+  mimeType                 String         @db.VarChar(80)
+  sizeBytes                Int
+  checksumSha256           String         @db.VarChar(64)
+  storageKey               String         @unique @db.VarChar(160)
+  storageProvider          String         @default("local-encrypted") @db.VarChar(40)
+  encryptedAtRest          Boolean        @default(true)
+  status                   DocumentStatus @default(UPLOADED)
+  version                  Int            @default(1)
+  classificationSource     String?        @db.VarChar(40)
+  classificationConfidence Decimal?       @db.Decimal(5, 4)
+  retentionUntil           DateTime
+  errorCode                String?        @db.VarChar(40)
+  errorMessage             String?        @db.VarChar(300)
+  attemptCount             Int            @default(0)
+  lastProcessedAt          DateTime?
+  deletedAt                DateTime?
+  deletionReason           String?        @db.VarChar(300)
+  createdAt                DateTime       @default(now())
+  updatedAt                DateTime       @updatedAt
+
+  owner       User                 @relation("DocumentOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  patient     Patient?             @relation(fields: [patientId], references: [id], onDelete: SetNull)
+  versions    DocumentVersion[]
+  extractions DocumentExtraction[]
+  shares      DocumentShare[]
+  accessLogs  DocumentAccessLog[]
+
+  @@index([ownerId, deletedAt, createdAt])
+  @@index([facilityId, facilityKind, status])
+  @@index([status, createdAt])
+}
+
+model DocumentVersion {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  documentId     String   @db.Uuid
+  version        Int
+  storageKey     String   @unique @db.VarChar(160)
+  mimeType       String   @db.VarChar(80)
+  sizeBytes      Int
+  checksumSha256 String   @db.VarChar(64)
+  uploadedById   String   @db.Uuid
+  note           String?  @db.VarChar(300)
+  createdAt      DateTime @default(now())
+
+  document MedicalDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, version])
+  @@index([documentId, createdAt])
+}
+
+model DocumentExtraction {
+  id                       String   @id @default(uuid(7)) @db.Uuid
+  documentId               String   @db.Uuid
+  version                  Int
+  ocrProvider              String   @db.VarChar(60)
+  ocrStatus                String   @db.VarChar(30)
+  ocrError                 String?  @db.VarChar(300)
+  textEncrypted            String?  @db.Text
+  textLength               Int      @default(0)
+  ocrConfidence            Decimal? @db.Decimal(5, 4)
+  language                 String?  @db.VarChar(12)
+  structuredFields         Json?
+  summaryEncrypted         String?  @db.Text
+  summaryGeneratedBy       String?  @db.VarChar(30)
+  summaryProviderStatus    String?  @db.VarChar(30)
+  summaryLimitations       Json?
+  classificationSource     String?  @db.VarChar(40)
+  classificationConfidence Decimal? @db.Decimal(5, 4)
+  createdAt                DateTime @default(now())
+
+  document MedicalDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId, version, createdAt])
+}
+
+model DocumentShare {
+  id                     String    @id @default(uuid(7)) @db.Uuid
+  documentId             String    @db.Uuid
+  sharedWithUserId       String?   @db.Uuid
+  sharedWithFacilityId   String?   @db.Uuid
+  sharedWithFacilityKind String?   @db.VarChar(20)
+  consentVersion         String    @db.VarChar(40)
+  consentGrantedAt       DateTime
+  expiresAt              DateTime
+  revokedAt              DateTime?
+  revokedById            String?   @db.Uuid
+  createdById            String    @db.Uuid
+  createdAt              DateTime  @default(now())
+
+  document MedicalDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId, revokedAt])
+  @@index([sharedWithUserId, revokedAt, expiresAt])
+  @@index([sharedWithFacilityId, revokedAt, expiresAt])
+}
+
+model DocumentAccessLog {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  documentId String   @db.Uuid
+  actorId    String?  @db.Uuid
+  actorRole  String?  @db.VarChar(40)
+  action     String   @db.VarChar(40)
+  outcome    String   @default("ALLOWED") @db.VarChar(20)
+  ipHash     String?  @db.VarChar(64)
+  userAgent  String?  @db.VarChar(255)
+  traceId    String?  @db.VarChar(64)
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  document MedicalDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId, createdAt])
+  @@index([actorId, createdAt])
 }
