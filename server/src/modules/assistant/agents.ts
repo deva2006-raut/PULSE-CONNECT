@@ -10,7 +10,7 @@ export const AGENTS: Record<AgentId, AgentDefinition> = {
     code: 'G',
     name: 'General Conversation Agent',
     description: 'Greets users, explains the platform, routes operational questions and guides safe navigation.',
-    allowedTools: ['get_my_profile', 'get_my_documents', 'get_shared_documents', 'get_document_summary'],
+    allowedTools: ['get_my_profile', 'get_my_documents', 'get_shared_documents', 'get_document_summary', 'get_document_status'],
     defaultTool: 'get_my_profile',
     requiredPermissions: [],
   },
@@ -233,7 +233,11 @@ export function routeMessage(
 
   // 1. A specific request identifier takes priority for status questions.
   const uuid = text.match(UUID_PATTERN)?.[0]
-  if (uuid && /\b(request|sos|emergency|status|track|timeline|case)\b/i.test(lower)) {
+  if (
+    uuid &&
+    /\b(request|sos|emergency|status|track|timeline|case)\b/i.test(lower) &&
+    !/\b(documents?|medical records?|lab reports?|blood reports?|prescriptions?|discharge summar(y|ies)|medical certificates?|files?)\b/i.test(lower)
+  ) {
     return finish('emergency', 'request_status', pickTool('emergency', 'get_sos_request_status', { requestId: uuid }, allowed), 0.95)
   }
 
@@ -276,8 +280,12 @@ export function routeMessage(
   if (/\b(documents?|medical records?|lab reports?|blood reports?|prescriptions?|discharge summar(y|ies)|medical certificates?|ocr text|uploaded files?|document summary|report summary|report status)\b|(दस्तऐवज|कागदपत्र|रिपोर्ट|प्रिस्क्रिप्शन|औषधाची चिठ्ठी)/iu.test(lower)) {
     const documentUuid = text.match(UUID_PATTERN)?.[0]
     if (documentUuid) {
-      const calls = pickTool('general', 'get_document_summary', { documentId: documentUuid }, allowed)
-      const result = finish('general', 'document_summary', calls, 0.9)
+      const statusIntent = /\b(status|processing|processed|failed|failure|error|retry|attempts?|progress|history|ocr)\b/i.test(lower)
+      const docPermission = actor.permissions.includes('documents.manage.own') || actor.permissions.includes('documents.read')
+      const calls = docPermission
+        ? pickTool('general', statusIntent ? 'get_document_status' : 'get_document_summary', { documentId: documentUuid }, allowed)
+        : []
+      const result = finish('general', statusIntent ? 'document_status' : 'document_summary', calls, 0.9)
       if (calls.length === 0) return { ...result, permissionGap: true }
       return result
     }

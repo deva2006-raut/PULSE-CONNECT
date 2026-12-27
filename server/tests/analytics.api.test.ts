@@ -745,9 +745,9 @@ describe('PULSE AI predictive tools: permissions, scope and no writes', () => {
   const patientActor: AssistantActor = { userId: AN_IDS.patient, roles: ['PATIENT'], permissions: ['requests.create'] }
   const bankActor: AssistantActor = { userId: AN_IDS.bankAUser, roles: ['BLOOD_BANK_STAFF'], permissions: ['analytics.read'] }
 
-  it('registers 20 read-only tools and gates predictive tools on analytics.read', async () => {
-    expect(Object.keys(TOOL_PERMISSIONS)).toHaveLength(20)
-    expect(defaultToolMetadata()).toHaveLength(20)
+  it('registers 21 read-only tools and gates predictive tools on analytics.read', async () => {
+    expect(Object.keys(TOOL_PERMISSIONS)).toHaveLength(21)
+    expect(defaultToolMetadata()).toHaveLength(21)
     for (const name of ['get_predictive_overview', 'get_blood_demand_forecast', 'get_inventory_forecast']) {
       expect(TOOL_PERMISSIONS[name]).toBe('analytics.read')
       const meta = defaultToolMetadata().find(tool => tool.name === name)
@@ -757,7 +757,7 @@ describe('PULSE AI predictive tools: permissions, scope and no writes', () => {
     const an = createFakeAnalyticsClient()
     const registry = createDefaultToolRegistry(an.client, { now: () => FIXED_NOW })
     expect(registry.listMetadata().every(tool => tool.readOnly)).toBe(true)
-    expect(registry.listMetadata()).toHaveLength(20)
+    expect(registry.listMetadata()).toHaveLength(21)
     expect(registry.isPermitted('get_predictive_overview', hospitalActor)).toBe(true)
     expect(registry.isPermitted('get_predictive_overview', patientActor)).toBe(false)
     expect(registry.isPermitted('get_predictive_overview', { userId: AN_IDS.admin, roles: ['ADMIN'], permissions: ['transfers.manage'] })).toBe(false)

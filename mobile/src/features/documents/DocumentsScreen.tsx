@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Alert, Switch, TextInput, View } from 'react-native'
+import * as DocumentPicker from 'expo-document-picker'
 import { apiFetch } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
-import { useApi } from '../../hooks/useApi'
+import { useApi, useNetworkStatus } from '../../hooks/useApi'
 import { useTheme } from '../../theme/ThemeProvider'
 import { AppText } from '../../components/ui/AppText'
 import { Banner, EmptyState, ErrorState, LoadingState, SafetyNote } from '../../components/ui/States'
@@ -14,8 +15,8 @@ import { errorText, formatDate, label } from '../../utils/format'
 
 // Android view of Document Intelligence (Milestone H).
 // All data comes from authenticated document endpoints; no public URL exists.
-// Upload needs a document picker that is not part of this app build, so this
-// screen shows an honest note and supports review, sharing, retry and deletion.
+// Secure upload uses the system document picker and validates type and size
+// before sending raw bytes to the private upload endpoint.
 
 interface DocumentDto {
   id: string
@@ -44,7 +45,7 @@ interface ExtractionDto {
   textLength: number
   text: string | null
   textLabel: string | null
-  structuredFields: Record<string, unknown> | null
+  structuredFields: StructuredFields | null
   summary: { text: string; generatedBy: string; providerStatus: string; label: string; limitations: string[] } | null
   limitations: string[]
 }
@@ -63,14 +64,44 @@ interface ShareDto {
   active: boolean
 }
 
+interface StructuredFieldState {
+  value: string | null
+  present: boolean
+  uncertain: boolean
+}
+
+interface StructuredFields {
+  documentDate?: StructuredFieldState
+  issuingFacility?: StructuredFieldState
+  reportType?: StructuredFieldState
+  tests?: Array<{ name: string; value: string; unit: string | null; referenceRange: string | null; uncertain: boolean }>
+  fields?: Array<{ label: string; value: string; unit?: string | null; referenceRange?: string | null; uncertain?: boolean }>
+  missingFields?: string[]
+  uncertainFields?: string[]
+  disclaimer?: string
+}
+
+interface ProcessingData {
+  status: string
+  version: number
+  attemptCount: number
+  error: { code: string; message: string } | null
+  retryable: boolean
+  lastProcessedAt: string | null
+  history: Array<{ version: number; ocrStatus: string; ocrProvider: string; ocrError: string | null; textLength: number; createdAt: string }>
+}
+
 interface StatusResponse {
   status: {
     ocr: { status: string; message: string }
+    classifier?: { status: string; message: string }
+    extractor?: { status: string; message: string }
     summary: { status: string; message: string }
     storage: { encryptedAtRest: boolean; publicUrls: boolean }
     maxUploadBytes: number
     retentionDays: number
     shareMaxDays: number
+    documentTypes?: string[]
     limitations: string[]
   }
 }
@@ -88,10 +119,17 @@ export default function DocumentsScreen() {
   const c = theme.colors
   const canManage = hasPermission('documents.manage.own')
   const canRead = hasPermission('documents.read')
+  const online = useNetworkStatus()
+
+  const [filterType, setFilterType] = useState('')
+  const [uploadTitle, setUploadTitle] = useState('')
+  const [uploadType, setUploadType] = useState('OTHER')
+  const [uploading, setUploading] = useState(false)
+  const [processing, setProcessing] = useState<ProcessingData | null>(null)
 
   const statusApi = useApi(() => apiFetch<StatusResponse>('/documents/status'), [])
-  const ownApi = useApi(() => apiFetch<{ items: DocumentDto[] }>('/documents?limit=25'), [], canManage)
-  const sharedApi = useApi(() => apiFetch<{ items: DocumentDto[] }>('/documents/shared?limit=25'), [], canRead)
+  const ownApi = useApi(() => apiFetch<{ items: DocumentDto[] }>(`/documents?limit=25${filterType ? `&type=${filterType}` : ''}`), [filterType], canManage)
+  const sharedApi = useApi(() => apiFetch<{ items: DocumentDto[] }>(`/documents/shared?limit=25${filterType ? `&type=${filterType}` : ''}`), [filterType], canRead)
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [detail, setDetail] = useState<DetailResponse | null>(null)
@@ -119,10 +157,13 @@ export default function DocumentsScreen() {
     setNotice('')
     setActionError('')
     setShares([])
+    setProcessing(null)
     setDetailLoading(true)
     try {
       const result = await apiFetch<DetailResponse>(`/documents/${id}`)
       setDetail(result)
+      const statusResult = await apiFetch<{ processing: ProcessingData }>(`/documents/${id}/status`)
+      setProcessing(statusResult.processing)
       if (result.access.canManage) {
         const shareResult = await apiFetch<{ items: ShareDto[] }>(`/documents/${id}/shares`)
         setShares(shareResult.items)
@@ -136,6 +177,70 @@ export default function DocumentsScreen() {
 
   async function reloadLists() {
     await Promise.all([ownApi.refresh(), sharedApi.refresh()])
+  }
+
+  async function uploadDocument() {
+    if (uploading) return
+    if (!online) {
+      setActionError('You are offline. Connect to the internet to upload a document.')
+      return
+    }
+    setActionError('')
+    setNotice('')
+    setUploading(true)
+    try {
+      const picked = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'image/png', 'image/jpeg'],
+        copyToCacheDirectory: true,
+        multiple: false,
+      })
+      const asset = picked.canceled ? undefined : picked.assets?.[0]
+      if (!asset) return
+      const name = asset.name || 'document'
+      const lower = name.toLowerCase()
+      const mime = asset.mimeType ?? (lower.endsWith('.pdf') ? 'application/pdf' : lower.endsWith('.png') ? 'image/png' : lower.endsWith('.jpg') || lower.endsWith('.jpeg') ? 'image/jpeg' : '')
+      if (!['application/pdf', 'image/png', 'image/jpeg'].includes(mime)) {
+        setActionError('Choose a PDF, PNG or JPEG file. Other file types are rejected.')
+        return
+      }
+      const maxBytes = status?.maxUploadBytes ?? 10 * 1024 * 1024
+      if (asset.size && asset.size > maxBytes) {
+        setActionError(`File is too large. Maximum size is ${Math.round(maxBytes / 1024)} KB.`)
+        return
+      }
+      const fileResponse = await fetch(asset.uri)
+      const buffer = await fileResponse.arrayBuffer()
+      if (buffer.byteLength === 0) {
+        setActionError('The selected file is empty.')
+        return
+      }
+      if (buffer.byteLength > maxBytes) {
+        setActionError(`File is too large. Maximum size is ${Math.round(maxBytes / 1024)} KB.`)
+        return
+      }
+      const params = new URLSearchParams()
+      if (uploadTitle.trim()) params.set('title', uploadTitle.trim())
+      if (uploadType) params.set('type', uploadType)
+      const result = await apiFetch<{ document: DocumentDto }>(`/documents?${params.toString()}`, {
+        method: 'POST',
+        rawBody: buffer,
+        headers: { 'Content-Type': mime, 'X-File-Name': encodeURIComponent(name) },
+      })
+      setNotice(
+        result.document.status === 'PROCESSED_NO_OCR'
+          ? 'File stored encrypted. OCR is NOT_CONFIGURED, so no text was extracted. You can retry later when a provider is configured.'
+          : result.document.status === 'FAILED'
+            ? `File stored encrypted, but processing failed: ${result.document.error?.message ?? 'unknown error'}`
+            : 'File stored encrypted and processed. Verify every extracted value against the original document.',
+      )
+      setUploadTitle('')
+      await reloadLists()
+      await openDetail(result.document.id)
+    } catch (error) {
+      setActionError(errorText(error))
+    } finally {
+      setUploading(false)
+    }
   }
 
   async function retrySelected() {
@@ -253,13 +358,19 @@ export default function DocumentsScreen() {
         right={<AppText variant="caption" color="muted">Encrypted at rest</AppText>}
       />
 
+      {!online ? (
+        <Banner tone="warning" title="You are offline">
+          Document lists and actions need a connection. You can still read the last loaded metadata. Upload, retry, share and delete are disabled until you reconnect.
+        </Banner>
+      ) : null}
+
       {statusApi.loading && !status ? <LoadingState labelText="Checking document capabilities..." /> : null}
       {statusApi.error && !status ? <ErrorState message={errorText(statusApi.error)} onRetry={statusApi.reload} /> : null}
       {status ? (
         <Card padding={14}>
           <SectionHeader title="Capabilities" subtitle="Reported honestly by the server." />
           <AppText variant="small" color="secondary" style={{ marginTop: 8 }}>
-            OCR provider: {status.ocr.status} · Summary provider: {status.summary.status}
+            OCR provider: {status.ocr.status} · Classifier: {status.classifier?.status ?? 'RULE_BASED'} · Extractor: {status.extractor?.status ?? 'RULE_BASED'} · Summary provider: {status.summary.status}
           </AppText>
           <AppText variant="caption" color="muted" style={{ marginTop: 4 }}>
             {status.ocr.message}
@@ -271,9 +382,61 @@ export default function DocumentsScreen() {
       ) : null}
 
       {canManage ? (
-        <Banner tone="info" title="Upload from the web console">
-          File selection is not part of this Android build. Upload PDF, PNG or JPEG documents in the PULSE CONNECT web console; they appear here for review, sharing and retry.
-        </Banner>
+        <Card padding={14}>
+          <SectionHeader title="Upload a document" subtitle="PDF, PNG or JPEG only. File type and size are checked before upload; the server validates the file signature again." />
+          <View style={{ gap: 8, marginTop: 10 }}>
+            <SelectChips
+              label="Document type"
+              options={[
+                { label: 'Auto-classify', value: 'OTHER' },
+                { label: 'Lab report', value: 'LAB_REPORT' },
+                { label: 'Prescription', value: 'PRESCRIPTION' },
+                { label: 'Discharge summary', value: 'DISCHARGE_SUMMARY' },
+                { label: 'Blood report', value: 'BLOOD_REPORT' },
+                { label: 'Medical certificate', value: 'MEDICAL_CERTIFICATE' },
+              ]}
+              value={uploadType}
+              onChange={setUploadType}
+            />
+            <TextInput
+              value={uploadTitle}
+              onChangeText={setUploadTitle}
+              placeholder="Title (optional)"
+              placeholderTextColor={c.textMuted}
+              maxLength={160}
+              accessibilityLabel="Document title"
+              style={{ borderWidth: 1, borderColor: c.borderStrong, borderRadius: theme.radius.sm, paddingHorizontal: 10, paddingVertical: 8, color: c.text, backgroundColor: c.surface }}
+            />
+            <View style={{ flexDirection: 'row' }}>
+              <Button label={uploading ? 'Uploading...' : 'Choose file and upload'} icon="cloud-upload-outline" variant="secondary" size="sm" loading={uploading} disabled={uploading || !online} onPress={() => void uploadDocument()} />
+            </View>
+            <AppText variant="caption" color="muted">
+              Files stay private and encrypted. No document is shared until you create an explicit consent share.
+            </AppText>
+          </View>
+        </Card>
+      ) : null}
+
+      {canRead || canManage ? (
+        <Card padding={14}>
+          <SectionHeader title="Document library" subtitle="Filter by category. Only authorized documents are shown." />
+          <View style={{ marginTop: 8 }}>
+            <SelectChips
+              label="Category filter"
+              options={[
+                { label: 'All', value: '' },
+                { label: 'Lab report', value: 'LAB_REPORT' },
+                { label: 'Prescription', value: 'PRESCRIPTION' },
+                { label: 'Discharge summary', value: 'DISCHARGE_SUMMARY' },
+                { label: 'Blood report', value: 'BLOOD_REPORT' },
+                { label: 'Medical certificate', value: 'MEDICAL_CERTIFICATE' },
+                { label: 'Other', value: 'OTHER' },
+              ]}
+              value={filterType}
+              onChange={setFilterType}
+            />
+          </View>
+        </Card>
       ) : null}
 
       {notice ? <Banner tone="success" title="Document update">{notice}</Banner> : null}
@@ -285,7 +448,7 @@ export default function DocumentsScreen() {
           {ownApi.loading && own.length === 0 ? <View style={{ marginTop: 10 }}><LoadingState labelText="Loading your documents..." /></View> : null}
           {ownApi.error && own.length === 0 ? <View style={{ marginTop: 10 }}><ErrorState message={errorText(ownApi.error)} onRetry={ownApi.reload} /></View> : null}
           {!ownApi.loading && own.length === 0 ? (
-            <AppText variant="caption" color="muted" style={{ marginTop: 8 }}>No uploaded documents yet. Upload one from the web console to get started.</AppText>
+            <AppText variant="caption" color="muted" style={{ marginTop: 8 }}>No uploaded documents yet. Use the upload card above to add one.</AppText>
           ) : null}
           <View style={{ gap: 9, marginTop: 10 }}>
             {own.map(doc => (
@@ -345,6 +508,19 @@ export default function DocumentsScreen() {
               <AppText variant="small" color="secondary">
                 OCR: {detail.extraction.ocrStatus} · {detail.extraction.textLength} character(s) · attempts {detail.document.attemptCount} · retention {detail.document.retentionExpired ? 'expired' : formatDate(detail.document.retentionUntil)}
               </AppText>
+              {processing ? (
+                <View style={{ gap: 3 }}>
+                  <AppText variant="smallStrong">Processing status and history</AppText>
+                  <AppText variant="caption" color="secondary">
+                    Status {label(processing.status)} · attempts {processing.attemptCount} · {processing.retryable ? 'retry allowed for owner' : 'retry not available'}{processing.error ? ` · ${processing.error.code}` : ''}
+                  </AppText>
+                  {processing.history.map((entry, index) => (
+                    <AppText key={`${entry.version}-${index}`} variant="caption" color="muted">
+                      v{entry.version} · OCR {entry.ocrStatus} · {entry.ocrProvider || 'none'} · {entry.textLength} chars · {formatDate(entry.createdAt)}{entry.ocrError ? ` · ${entry.ocrError}` : ''}
+                    </AppText>
+                  ))}
+                </View>
+              ) : null}
               {detail.extraction.summary ? (
                 <View style={{ gap: 4 }}>
                   <AppText variant="smallStrong">
@@ -363,10 +539,34 @@ export default function DocumentsScreen() {
               ) : (
                 <AppText variant="caption" color="muted">{detail.extraction.textLabel ?? 'No OCR text is stored for this version.'}</AppText>
               )}
-              {detail.extraction.structuredFields && Object.keys(detail.extraction.structuredFields).length > 0 ? (
-                <View style={{ gap: 4 }}>
-                  <AppText variant="smallStrong">Structured fields (pattern-based suggestions)</AppText>
-                  <AppText variant="caption" color="muted">{JSON.stringify(detail.extraction.structuredFields)}</AppText>
+              {detail.extraction.structuredFields ? (
+                <View style={{ gap: 3 }}>
+                  <AppText variant="smallStrong">Structured fields (pattern-based suggestions, not clinical decisions)</AppText>
+                  <AppText variant="caption" color="secondary">
+                    Document date: {detail.extraction.structuredFields.documentDate?.present ? `${detail.extraction.structuredFields.documentDate.value ?? ''}${detail.extraction.structuredFields.documentDate.uncertain ? ' (uncertain)' : ''}` : 'not found'}
+                  </AppText>
+                  <AppText variant="caption" color="secondary">
+                    Issuing facility: {detail.extraction.structuredFields.issuingFacility?.present ? detail.extraction.structuredFields.issuingFacility.value ?? 'not found' : 'not found'}
+                  </AppText>
+                  <AppText variant="caption" color="secondary">
+                    Report type: {detail.extraction.structuredFields.reportType?.present ? detail.extraction.structuredFields.reportType.value ?? 'not found' : 'not found'}
+                  </AppText>
+                  {(detail.extraction.structuredFields.tests ?? []).map((test, index) => (
+                    <AppText key={`${test.name}-${index}`} variant="caption" color="secondary">
+                      {test.name}: {test.value}{test.unit ? ` ${test.unit}` : ''}{test.referenceRange ? ` (reference ${test.referenceRange})` : ''}{test.uncertain ? ' — verify against original' : ''}
+                    </AppText>
+                  ))}
+                  {(detail.extraction.structuredFields.fields ?? []).map((field, index) => (
+                    <AppText key={`${field.label}-${index}`} variant="caption" color="secondary">
+                      {field.label}: {field.value}{field.unit ? ` ${field.unit}` : ''}{field.referenceRange ? ` (reference ${field.referenceRange})` : ''}{field.uncertain ? ' — verify against original' : ''}
+                    </AppText>
+                  ))}
+                  {(detail.extraction.structuredFields.missingFields?.length ?? 0) > 0 ? (
+                    <AppText variant="caption" color="warning">Missing fields: {detail.extraction.structuredFields.missingFields?.join(', ')}</AppText>
+                  ) : null}
+                  {(detail.extraction.structuredFields.uncertainFields?.length ?? 0) > 0 ? (
+                    <AppText variant="caption" color="warning">Uncertain fields: {detail.extraction.structuredFields.uncertainFields?.join(', ')}</AppText>
+                  ) : null}
                 </View>
               ) : null}
               {detail.extraction.limitations.map((item, index) => (
@@ -376,9 +576,9 @@ export default function DocumentsScreen() {
               {detail.access.canManage ? (
                 <View style={{ gap: 8 }}>
                   {detail.document.status === 'FAILED' || detail.document.status === 'PROCESSED_NO_OCR' ? (
-                    <Button label="Retry processing" icon="refresh-outline" variant="secondary" size="sm" loading={busy} onPress={() => void retrySelected()} />
+                    <Button label="Retry processing" icon="refresh-outline" variant="secondary" size="sm" loading={busy} disabled={!online} onPress={() => void retrySelected()} />
                   ) : null}
-                  <Button label="Delete document" icon="trash-outline" variant="dangerOutline" size="sm" loading={busy} onPress={confirmDelete} />
+                  <Button label="Delete document" icon="trash-outline" variant="dangerOutline" size="sm" loading={busy} disabled={!online} onPress={confirmDelete} />
 
                   <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: c.border, paddingTop: 10 }}>
                     <AppText variant="smallStrong">Consent-based sharing</AppText>
@@ -433,7 +633,7 @@ export default function DocumentsScreen() {
                       </AppText>
                     </View>
                     <View style={{ flexDirection: 'row' }}>
-                      <Button label="Grant share" icon="share-outline" variant="secondary" size="sm" loading={busy} disabled={!consent} onPress={() => void createShare()} />
+                      <Button label="Grant share" icon="share-outline" variant="secondary" size="sm" loading={busy} disabled={!consent || !online} onPress={() => void createShare()} />
                     </View>
                     {shares.map(share => (
                       <View key={share.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -446,7 +646,7 @@ export default function DocumentsScreen() {
                           </AppText>
                         </View>
                         {share.active ? (
-                          <Button label="Revoke" variant="dangerOutline" size="sm" disabled={busy} onPress={() => void revokeShare(share.id)} />
+                          <Button label="Revoke" variant="dangerOutline" size="sm" disabled={busy || !online} onPress={() => void revokeShare(share.id)} />
                         ) : null}
                       </View>
                     ))}

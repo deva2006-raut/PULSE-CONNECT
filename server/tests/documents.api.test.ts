@@ -58,7 +58,22 @@ class FakeOcrProvider implements OcrProvider {
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nSyntheticPdfContentMarker\n%%EOF\n', 'latin1')
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('SyntheticPngContentMarker')])
 
-function makeHarness(options: { ocr?: OcrProvider; nowRef?: { value: Date } } = {}) {
+class UnsafeSummaryProvider implements SummaryProvider {
+  readonly name = 'unsafe-fake-llm'
+  getStatus() {
+    return { status: 'CONFIGURED' as const, provider: this.name, message: 'Fake external summary provider for safety tests.' }
+  }
+  async summarize() {
+    return {
+      summary: 'You have diabetes. Take 500 mg of metformin twice daily.',
+      generatedBy: 'LLM' as const,
+      providerStatus: 'CONFIGURED' as const,
+      limitations: ['Fake external summary.'],
+    }
+  }
+}
+
+function makeHarness(options: { ocr?: OcrProvider; summaryProvider?: SummaryProvider; nowRef?: { value: Date } } = {}) {
   const fake = createFakeDocumentsClient()
   const storage = new MemoryDocumentStorage()
   const ocr = options.ocr ?? new FakeOcrProvider()
@@ -73,7 +88,7 @@ function makeHarness(options: { ocr?: OcrProvider; nowRef?: { value: Date } } = 
       authenticate: fakeAuth,
       storage,
       ocr,
-      summaryProvider: new DeterministicSummaryProvider(),
+      summaryProvider: options.summaryProvider ?? new DeterministicSummaryProvider(),
       maxUploadBytes: 64 * 1024,
       retentionDays: 30,
       shareMaxDays: 7,
@@ -122,6 +137,9 @@ describe('Document Intelligence API authentication, permissions and upload valid
       ['get', '/api/v1/documents/shared'],
       ['get', '/api/v1/documents/00000000-0000-4000-8000-000000000000'],
       ['get', '/api/v1/documents/00000000-0000-4000-8000-000000000000/content'],
+      ['get', '/api/v1/documents/00000000-0000-4000-8000-000000000000/status'],
+      ['get', '/api/v1/documents/00000000-0000-4000-8000-000000000000/extraction'],
+      ['get', '/api/v1/documents/00000000-0000-4000-8000-000000000000/summary'],
       ['post', '/api/v1/documents/00000000-0000-4000-8000-000000000000/retry'],
       ['get', '/api/v1/documents/00000000-0000-4000-8000-000000000000/versions'],
       ['post', '/api/v1/documents/00000000-0000-4000-8000-000000000000/versions'],
@@ -236,6 +254,83 @@ describe('processing, OCR failures, retry, versions and audit trail', () => {
     expect(serializedLogs).not.toContain('SyntheticPdfContentMarker')
     expect(serializedLogs).not.toContain('Lab report')
     expect(fake.writes.filter(write => write.table === 'medicalDocument').map(write => write.op)).toEqual(expect.arrayContaining(['create', 'update']))
+  })
+
+  it('serves processing status history, extracted information and summary views with the same authorization rules', async () => {
+    const ocr = new FakeOcrProvider()
+    ocr.text = [
+      'LABORATORY REPORT',
+      'Hospital: City Care Hospital',
+      'Date: 2026-12-01',
+      'Hemoglobin: 13.5 g/dL (13.0-17.0)',
+      'Blood Group: O+',
+      'Glucose: 98 mg/dL Reference range: 70-110 mg/dL',
+    ].join('\n')
+    const { app } = makeHarness({ ocr })
+    const uploaded = await upload(app, OWNER, { fileName: 'lab-report.pdf' })
+    expect(uploaded.status).toBe(201)
+    const id = uploaded.body.document.id as string
+
+    const statusOwner = await request(app).get(`/api/v1/documents/${id}/status`).set(OWNER)
+    expect(statusOwner.status).toBe(200)
+    expect(statusOwner.body.processing).toMatchObject({ status: 'PROCESSED', version: 1, attemptCount: 1, retryable: false, error: null })
+    expect(statusOwner.body.processing.history).toHaveLength(1)
+    expect(statusOwner.body.processing.history[0]).toMatchObject({ version: 1, ocrStatus: 'SUCCEEDED', ocrProvider: 'fake-ocr', textLength: ocr.text.length })
+    expect(JSON.stringify(statusOwner.body)).not.toContain('Hemoglobin')
+
+    const extractionOwner = await request(app).get(`/api/v1/documents/${id}/extraction`).set(OWNER)
+    expect(extractionOwner.status).toBe(200)
+    expect(extractionOwner.body.extraction.summary).toBeNull()
+    expect(extractionOwner.body.summaryAvailable).toBe(true)
+    expect(extractionOwner.body.extraction.text).toContain('Hemoglobin')
+    const fields = extractionOwner.body.extraction.structuredFields
+    expect(fields.version).toBe('pulse-doc-fields-v2')
+    expect(fields.documentDate).toMatchObject({ value: '2026-12-01', present: true })
+    expect(fields.issuingFacility).toMatchObject({ value: 'City Care Hospital', present: true })
+    expect(fields.reportType).toMatchObject({ value: 'LAB_REPORT', present: true })
+    expect(fields.tests).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'Hemoglobin', value: '13.5', unit: 'g/dL', referenceRange: '13.0-17.0' }),
+      expect.objectContaining({ name: 'Glucose', value: '98', unit: 'mg/dL', referenceRange: '70-110 mg/dL' }),
+    ]))
+    expect(fields.uncertainFields).toContain('Blood Group')
+
+    const summaryOwner = await request(app).get(`/api/v1/documents/${id}/summary`).set(OWNER)
+    expect(summaryOwner.status).toBe(200)
+    expect(summaryOwner.body.summary).toMatchObject({ generatedBy: 'DETERMINISTIC', providerStatus: 'NOT_CONFIGURED' })
+    expect(summaryOwner.body.summary.label).toContain('no AI model')
+    expect(summaryOwner.body.summary.limitations.join(' ')).toContain('Not medical advice')
+    expect(summaryOwner.body.summary.text.toLowerCase()).not.toContain('you have ')
+    expect(summaryOwner.body.extraction).toBeUndefined()
+    expect(summaryOwner.body.notice).toContain('Raw OCR text is not returned')
+
+    // Share with hospital A: authorized staff get all views; other hospitals and unrelated users do not.
+    const share = await request(app)
+      .post(`/api/v1/documents/${id}/share`)
+      .set(OWNER)
+      .send({ sharedWithFacilityKind: 'HOSPITAL', sharedWithFacilityId: DOC_IDS.hospitalA, consent: true })
+    expect(share.status).toBe(201)
+    for (const path of ['status', 'extraction', 'summary']) {
+      const staffAllowed = await request(app).get(`/api/v1/documents/${id}/${path}`).set(STAFF_A)
+      expect(staffAllowed.status, path).toBe(200)
+      const staffOther = await request(app).get(`/api/v1/documents/${id}/${path}`).set(STAFF_B)
+      expect(staffOther.status, path).toBe(404)
+      const unrelated = await request(app).get(`/api/v1/documents/${id}/${path}`).set(OTHER)
+      expect(unrelated.status, path).toBe(404)
+    }
+    expect(STAFF_A).toBeTruthy()
+  })
+
+  it('replaces an unsafe external summary with the labelled rule-based fallback', async () => {
+    const { app } = makeHarness({ summaryProvider: new UnsafeSummaryProvider() })
+    const uploaded = await upload(app, OWNER, { fileName: 'safety-summary.pdf' })
+    expect(uploaded.status).toBe(201)
+    const summary = uploaded.body.extraction.summary
+    expect(summary.generatedBy).toBe('DETERMINISTIC')
+    expect(summary.providerStatus).toBe('NOT_CONFIGURED')
+    expect(summary.text).toContain('Rule-based extractive summary')
+    expect(summary.text.toLowerCase()).not.toContain('you have diabetes')
+    expect(summary.text.toLowerCase()).not.toContain('metformin')
+    expect(summary.limitations.join(' ')).toContain('clinical safety guard')
   })
 
   it('records OCR provider failure safely and supports retry with attempt counting', async () => {
@@ -588,9 +683,9 @@ describe('PULSE AI read-only document tools and safety', () => {
   const staffBActor: AssistantActor = { userId: DOC_IDS.hospitalBStaff, roles: ['HOSPITAL_STAFF'], permissions: ['documents.manage.own', 'documents.read'] }
   const noPermActor: AssistantActor = { userId: DOC_IDS.noDocPerm, roles: ['PATIENT'], permissions: ['requests.create'] }
 
-  it('registers 20 read-only tools and gates document tools on document permissions', async () => {
-    expect(Object.keys(TOOL_PERMISSIONS)).toHaveLength(20)
-    expect(defaultToolMetadata()).toHaveLength(20)
+  it('registers 21 read-only tools and gates document tools on document permissions', async () => {
+    expect(Object.keys(TOOL_PERMISSIONS)).toHaveLength(21)
+    expect(defaultToolMetadata()).toHaveLength(21)
     expect(TOOL_PERMISSIONS.get_my_documents).toBe('documents.manage.own')
     expect(TOOL_PERMISSIONS.get_shared_documents).toBe('documents.read')
     expect(TOOL_PERMISSIONS.get_document_summary).toBeNull()
@@ -602,7 +697,7 @@ describe('PULSE AI read-only document tools and safety', () => {
     const fake = createFakeDocumentsClient()
     const registry = createDefaultToolRegistry(fake.client)
     expect(registry.listMetadata().every(tool => tool.readOnly)).toBe(true)
-    expect(registry.listMetadata()).toHaveLength(20)
+    expect(registry.listMetadata()).toHaveLength(21)
     const forbiddenOwn = await registry.execute('get_my_documents', noPermActor, {})
     expect(forbiddenOwn).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } })
     const forbiddenShared = await registry.execute('get_shared_documents', ownerActor, {})
@@ -675,6 +770,20 @@ describe('PULSE AI read-only document tools and safety', () => {
     const crossUser = await registry.execute('get_document_summary', ownerActor, { documentId: id })
     expect(crossUser.ok).toBe(true) // owner can always read own document
 
+    const processingStatus = await registry.execute('get_document_status', staffActor, { documentId: id })
+    expect(processingStatus.ok).toBe(true)
+    const statusData = processingStatus.data as Record<string, any>
+    expect(statusData.processing).toMatchObject({ status: 'PROCESSED', version: 1, attemptCount: 1, retryable: false })
+    expect(statusData.processing.history).toHaveLength(1)
+    expect(statusData.extraction).toBeUndefined()
+    expect(JSON.stringify(statusData)).not.toContain('Hemoglobin')
+    const statusCrossFacility = await registry.execute('get_document_status', staffBActor, { documentId: id })
+    expect(statusCrossFacility).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } })
+    const statusNoPerm = await registry.execute('get_document_status', noPermActor, { documentId: id })
+    expect(statusNoPerm).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } })
+    expect(TOOL_PERMISSIONS.get_document_status).toBeNull()
+    expect(AGENTS.general.allowedTools).toContain('get_document_status')
+
     // Tools cause access-log (VIEW) rows only; no document metadata or file changes occur.
     const newWrites = fake.writes.slice(writesBeforeTools)
     expect(newWrites.every(write =>
@@ -700,6 +809,13 @@ describe('PULSE AI read-only document tools and safety', () => {
     expect(summaryRoute.intent).toBe('document_summary')
     expect(summaryRoute.toolCalls).toEqual([{ tool: 'get_document_summary', arguments: { documentId: DOC_IDS.ownerPatient } }])
 
+    const statusRoute = routeMessage(`Explain processing status of document ${DOC_IDS.ownerPatient}`, ownerActor, metadata)
+    expect(statusRoute.intent).toBe('document_status')
+    expect(statusRoute.toolCalls).toEqual([{ tool: 'get_document_status', arguments: { documentId: DOC_IDS.ownerPatient } }])
+    const statusNoPermRoute = routeMessage(`Show processing status of document ${DOC_IDS.ownerPatient}`, noPermActor, metadata)
+    expect(statusNoPermRoute.permissionGap).toBe(true)
+    expect(statusNoPermRoute.toolCalls).toEqual([])
+
     const noPermRoute = routeMessage('Show my uploaded documents', noPermActor, metadata)
     expect(noPermRoute.permissionGap).toBe(true)
     expect(noPermRoute.toolCalls).toEqual([])
@@ -709,6 +825,7 @@ describe('PULSE AI read-only document tools and safety', () => {
       ['Share my prescription with the hospital', 'documents'],
       ['Upload a new blood report', 'documents'],
       ['Revoke the shared document now', 'documents'],
+      ['Retry processing for my document', 'documents'],
     ]
     for (const [message, target] of writeCases) {
       const intent = detectWriteIntent(message)

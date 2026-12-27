@@ -28,15 +28,16 @@ import {
   DeterministicSummaryProvider,
   OcrNotConfiguredError,
   OcrProviderError,
+  type ClassificationProvider,
+  type ExtractionProvider,
   type OcrProvider,
   type SummaryProvider,
 } from './providers.ts'
 import { isValidStorageKey, type DocumentStorage } from './storage.ts'
 import {
   clampText,
-  classifyDocument,
-  extractStructuredFields,
   isRetentionExpired,
+  isSummarySafe,
   normalizeConfidence,
   retentionDeadline,
   sanitizeDescription,
@@ -54,6 +55,8 @@ export interface DocumentServiceDeps {
   storage: DocumentStorage
   ocr: OcrProvider
   summaryProvider: SummaryProvider
+  classifier: ClassificationProvider
+  extractor: ExtractionProvider
   maxUploadBytes: number
   retentionDays: number
   shareMaxDays: number
@@ -463,7 +466,7 @@ async function processDocument(
 
   const ocrStatus = deps.ocr.getStatus()
   if (ocrStatus.status !== 'CONFIGURED') {
-    const classification = classifyDocument({
+    const classification = deps.classifier.classify({
       fileName: doc.title,
       title: doc.title,
       typeHint: current.type as DocumentTypeValue,
@@ -524,7 +527,8 @@ async function processDocument(
       fileName: `${current.title}.${current.mimeType === 'application/pdf' ? 'pdf' : current.mimeType === 'image/png' ? 'png' : 'jpg'}`,
     })
     const text = clampText(ocrResult.text ?? '', MAX_TEXT_CHARS)
-    const classification = classifyDocument({
+    const ocrConfidence = normalizeConfidence(ocrResult.confidence)
+    const classification = deps.classifier.classify({
       fileName: doc.title,
       title: doc.title,
       typeHint: current.type as DocumentTypeValue,
@@ -533,8 +537,22 @@ async function processDocument(
     const nextType: DocumentType = current.type === 'OTHER' ? classification.type : current.type
     const classificationSource = current.type === 'OTHER' ? classification.source : 'USER_PROVIDED'
     const confidence = current.type === 'OTHER' ? classification.confidence : 1
-    const structuredFields = extractStructuredFields(text)
-    const summary = await deps.summaryProvider.summarize({ text, title: doc.title, type: nextType as DocumentTypeValue })
+    const structuredFields = deps.extractor.extract({ text, ocrConfidence })
+    let summary = await deps.summaryProvider.summarize({ text, title: doc.title, type: nextType as DocumentTypeValue })
+    if (summary.generatedBy !== 'DETERMINISTIC' && !isSummarySafe(summary.summary)) {
+      const fallback = await new DeterministicSummaryProvider().summarize({
+        text,
+        title: doc.title,
+        type: nextType as DocumentTypeValue,
+      })
+      summary = {
+        ...fallback,
+        limitations: [
+          ...fallback.limitations,
+          'External summary failed the clinical safety guard; a rule-based extractive summary was used instead.',
+        ],
+      }
+    }
     const finishedNow = deps.now()
     await client.documentExtraction.create({
       data: {
@@ -545,7 +563,7 @@ async function processDocument(
         ocrError: null,
         textEncrypted: encryptField(text),
         textLength: text.length,
-        ocrConfidence: normalizeConfidence(ocrResult.confidence),
+        ocrConfidence,
         language: ocrResult.language ?? null,
         structuredFields: structuredFields as never,
         summaryEncrypted: encryptField(summary.summary),
@@ -841,6 +859,84 @@ export async function getDocumentContent(
   }
   await recordAccessLog(client, actor, doc.id, 'DOWNLOAD', meta, 'ALLOWED', { role, mimeType: doc.mimeType, sizeBytes: doc.sizeBytes })
   return { data, mimeType: doc.mimeType, fileName: sanitizeTitle(doc.title).replace(/[^A-Za-z0-9._ -]/g, '_') }
+}
+
+export async function getDocumentStatus(
+  client: PrismaClient,
+  actor: DocumentActor,
+  id: string,
+  deps: DocumentServiceDeps,
+  meta: DocumentAccessMeta,
+) {
+  const doc = await loadDocument(client, id)
+  if (!doc) throw new AppError(404, 'NOT_FOUND', 'Document not found.')
+  const role = await resolveAccess(client, actor, doc, 'VIEW_STATUS', meta, deps)
+  assertAvailableForAccess(doc, role, deps.now())
+  const history = await client.documentExtraction.findMany({
+    where: { documentId: doc.id },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: 20,
+  })
+  await recordAccessLog(client, actor, doc.id, 'VIEW_STATUS', meta, 'ALLOWED', { role })
+  const dto = documentDto(doc, deps.now())
+  return {
+    document: dto,
+    access: { role, canManage: role === 'OWNER' },
+    processing: {
+      status: doc.status,
+      version: doc.version,
+      attemptCount: doc.attemptCount,
+      error: dto.error,
+      retryable: role === 'OWNER' && (doc.status === 'FAILED' || doc.status === 'PROCESSED_NO_OCR'),
+      lastProcessedAt: dto.lastProcessedAt,
+      history: history.map(row => ({
+        version: row.version,
+        ocrStatus: row.ocrStatus,
+        ocrProvider: row.ocrProvider,
+        ocrError: row.ocrError ?? null,
+        textLength: row.textLength,
+        createdAt: new Date(row.createdAt).toISOString(),
+      })),
+    },
+    limitations: DOCUMENT_LIMITATIONS,
+  }
+}
+
+export async function getDocumentExtraction(
+  client: PrismaClient,
+  actor: DocumentActor,
+  id: string,
+  deps: DocumentServiceDeps,
+  meta: DocumentAccessMeta,
+) {
+  const detail = await getDocumentDetail(client, actor, id, deps, meta, { includeText: true, action: 'VIEW_EXTRACTION' })
+  return {
+    document: detail.document,
+    extraction: { ...detail.extraction, summary: null },
+    summaryAvailable: detail.extraction.summary !== null,
+    access: detail.access,
+    limitations: detail.limitations,
+    notice: 'Extracted information only. Generated summaries are available from the summary endpoint. Values, units and reference ranges are OCR-based suggestions; verify against the original document.',
+  }
+}
+
+export async function getDocumentSummary(
+  client: PrismaClient,
+  actor: DocumentActor,
+  id: string,
+  deps: DocumentServiceDeps,
+  meta: DocumentAccessMeta,
+) {
+  const detail = await getDocumentDetail(client, actor, id, deps, meta, { includeText: false, action: 'VIEW_SUMMARY' })
+  return {
+    document: detail.document,
+    summary: detail.extraction.summary,
+    ocrStatus: detail.extraction.ocrStatus,
+    extractionVersion: detail.extraction.version,
+    limitations: detail.extraction.limitations,
+    access: detail.access,
+    notice: 'Generated summaries may be incomplete or wrong and are not medical advice. Raw OCR text is not returned here. This is not a diagnosis or prescription.',
+  }
 }
 
 export async function retryDocumentProcessing(

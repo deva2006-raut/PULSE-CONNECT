@@ -5,9 +5,17 @@ import {
   type DocumentTypeValue,
   type OcrStatusValue,
 } from './constants.ts'
-import { clampText, extractiveExcerpt, normalizeConfidence } from './validation.ts'
+import {
+  clampText,
+  classifyDocument,
+  extractStructuredFields,
+  extractiveExcerpt,
+  normalizeConfidence,
+  type ClassificationResult,
+  type StructuredExtractionResult,
+} from './validation.ts'
 
-// Provider-independent interfaces for OCR and document summarisation.
+// Provider-independent interfaces for OCR, classification, structured extraction and summarisation.
 // No external call happens unless a provider is explicitly configured.
 // Reports NOT_CONFIGURED honestly; no paid provider is active by default.
 
@@ -190,6 +198,74 @@ export function createOcrProvider(
 }
 
 // ---------------------------------------------------------------------------
+// Classification provider (deterministic local provider by default)
+// ---------------------------------------------------------------------------
+
+export interface ClassificationInput {
+  fileName?: string
+  title?: string
+  typeHint?: DocumentTypeValue
+  text?: string
+}
+
+export interface ClassificationProvider {
+  readonly name: string
+  getStatus(): { status: 'CONFIGURED'; provider: string; message: string }
+  classify(input: ClassificationInput): ClassificationResult
+}
+
+export class DeterministicClassificationProvider implements ClassificationProvider {
+  readonly name = 'deterministic-keywords'
+  getStatus() {
+    return {
+      status: 'CONFIGURED' as const,
+      provider: this.name,
+      message: 'Local deterministic keyword classification is active. Results are suggestions only.',
+    }
+  }
+  classify(input: ClassificationInput): ClassificationResult {
+    return classifyDocument(input)
+  }
+}
+
+export function createClassificationProvider(): ClassificationProvider {
+  return new DeterministicClassificationProvider()
+}
+
+// ---------------------------------------------------------------------------
+// Structured extraction provider (deterministic local provider by default)
+// ---------------------------------------------------------------------------
+
+export interface ExtractionInput {
+  text: string
+  ocrConfidence?: number | null
+}
+
+export interface ExtractionProvider {
+  readonly name: string
+  getStatus(): { status: 'CONFIGURED'; provider: string; message: string }
+  extract(input: ExtractionInput): StructuredExtractionResult
+}
+
+export class DeterministicExtractionProvider implements ExtractionProvider {
+  readonly name = 'deterministic-patterns'
+  getStatus() {
+    return {
+      status: 'CONFIGURED' as const,
+      provider: this.name,
+      message: 'Local pattern-based structured extraction is active. Values, units and reference ranges are suggestions only.',
+    }
+  }
+  extract(input: ExtractionInput): StructuredExtractionResult {
+    return extractStructuredFields(input.text)
+  }
+}
+
+export function createExtractionProvider(): ExtractionProvider {
+  return new DeterministicExtractionProvider()
+}
+
+// ---------------------------------------------------------------------------
 // Document summary provider
 // ---------------------------------------------------------------------------
 
@@ -227,6 +303,7 @@ const TYPE_LABEL: Record<DocumentTypeValue, string> = {
  */
 export class DeterministicSummaryProvider implements SummaryProvider {
   readonly name = 'rule-based-extractive'
+  readonly providerKind = 'DETERMINISTIC' as const
   private readonly aiConfigured: boolean
 
   constructor(options: { aiConfigured?: boolean } = {}) {

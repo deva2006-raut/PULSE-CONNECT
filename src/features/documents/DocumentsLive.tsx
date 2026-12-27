@@ -35,7 +35,7 @@ interface ExtractionDto {
   textLength: number
   text: string | null
   textLabel: string | null
-  structuredFields: Record<string, unknown> | null
+  structuredFields: StructuredFields | null
   summary: { text: string; generatedBy: string; providerStatus: string; label: string; limitations: string[] } | null
   limitations: string[]
 }
@@ -75,6 +75,115 @@ interface AccessLogItem {
   outcome: string
   actorRole: string | null
   createdAt: string
+}
+
+interface StructuredFieldState {
+  value: string | null
+  present: boolean
+  uncertain: boolean
+}
+
+interface StructuredTest {
+  name: string
+  value: string
+  unit: string | null
+  referenceRange: string | null
+  uncertain: boolean
+}
+
+interface StructuredFields {
+  version?: string
+  documentDate?: StructuredFieldState
+  issuingFacility?: StructuredFieldState
+  reportType?: StructuredFieldState
+  tests?: StructuredTest[]
+  fields?: Array<{ label: string; value: string; unit?: string | null; referenceRange?: string | null; uncertain?: boolean }>
+  missingFields?: string[]
+  uncertainFields?: string[]
+  disclaimer?: string
+}
+
+interface ProcessingEntry {
+  version: number
+  ocrStatus: string
+  ocrProvider: string
+  ocrError: string | null
+  textLength: number
+  createdAt: string
+}
+
+interface ProcessingData {
+  status: string
+  version: number
+  attemptCount: number
+  error: { code: string; message: string } | null
+  retryable: boolean
+  lastProcessedAt: string | null
+  history: ProcessingEntry[]
+}
+
+function StructuredFieldsView({ data }: { data: StructuredFields }) {
+  const top = (name: string, state: StructuredFieldState | undefined) => (
+    <span style={{ marginRight: 14, display: 'inline-block' }}>
+      <strong>{name}:</strong> {state && state.present && state.value ? state.value : 'not found'}
+      {state?.uncertain ? ' (uncertain)' : ''}
+    </span>
+  )
+  const tests = data.tests ?? []
+  const fields = data.fields ?? []
+  return (
+    <div style={{ marginTop: 10 }}>
+      <p className="live-muted" style={{ marginBottom: 4 }}>Structured fields (pattern-based suggestions from extracted text, not clinical decisions):</p>
+      <div style={{ fontSize: 13 }}>
+        {top('Document date', data.documentDate)}
+        {top('Issuing facility', data.issuingFacility)}
+        {top('Report type', data.reportType)}
+      </div>
+      {tests.length > 0 && (
+        <div className="live-table-wrap" style={{ marginTop: 8 }}>
+          <table className="live-table">
+            <thead><tr><th>Test</th><th>Reported value</th><th>Unit</th><th>Reference range</th><th>Quality</th></tr></thead>
+            <tbody>
+              {tests.map((test, index) => (
+                <tr key={`${test.name}-${index}`}>
+                  <td>{test.name}</td>
+                  <td>{test.value}</td>
+                  <td>{test.unit ?? 'not stated'}</td>
+                  <td>{test.referenceRange ?? 'not stated'}</td>
+                  <td><span className={`live-chip ${test.uncertain ? 'warn' : 'ok'}`}>{test.uncertain ? 'VERIFY' : 'EXPLICIT'}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {fields.length > 0 && (
+        <div className="live-table-wrap" style={{ marginTop: 8 }}>
+          <table className="live-table">
+            <thead><tr><th>Field</th><th>Value</th><th>Unit</th><th>Reference range</th><th>Quality</th></tr></thead>
+            <tbody>
+              {fields.map((field, index) => (
+                <tr key={`${field.label}-${index}`}>
+                  <td>{field.label}</td>
+                  <td>{field.value}</td>
+                  <td>{field.unit ?? 'not stated'}</td>
+                  <td>{field.referenceRange ?? 'not stated'}</td>
+                  <td><span className={`live-chip ${field.uncertain ? 'warn' : 'ok'}`}>{field.uncertain ? 'VERIFY' : 'EXPLICIT'}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {(data.missingFields?.length ?? 0) > 0 && (
+        <p className="live-note" style={{ marginTop: 6 }}>Missing fields: {data.missingFields?.join(', ')}</p>
+      )}
+      {(data.uncertainFields?.length ?? 0) > 0 && (
+        <p className="live-note" style={{ marginTop: 4 }}>Uncertain fields (verify against the original): {data.uncertainFields?.join(', ')}</p>
+      )}
+      {data.disclaimer && <p className="live-note" style={{ marginTop: 4 }}>{data.disclaimer}</p>}
+    </div>
+  )
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -139,6 +248,8 @@ export default function DocumentsLive({ user }: { user: UserPublic }) {
   const [notice, setNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [filterType, setFilterType] = useState('')
+  const [filterStatus, setFilterStatus] = useState('')
 
   const [file, setFile] = useState<File | null>(null)
   const [uploadTitle, setUploadTitle] = useState('')
@@ -152,6 +263,9 @@ export default function DocumentsLive({ user }: { user: UserPublic }) {
   const [shares, setShares] = useState<ShareDto[]>([])
   const [logs, setLogs] = useState<AccessLogItem[]>([])
   const [versions, setVersions] = useState<Array<{ id: string; version: number; mimeType: string; sizeBytes: number; createdAt: string; note: string | null }>>([])
+  const [processing, setProcessing] = useState<ProcessingData | null>(null)
+  const [versionFile, setVersionFile] = useState<File | null>(null)
+  const [versionNote, setVersionNote] = useState('')
 
   const [shareKind, setShareKind] = useState<'USER' | 'FACILITY'>('USER')
   const [shareTargetId, setShareTargetId] = useState('')
@@ -164,10 +278,15 @@ export default function DocumentsLive({ user }: { user: UserPublic }) {
     setLoading(true)
     setError(null)
     try {
+      const ownParams = new URLSearchParams({ limit: '25' })
+      if (filterType) ownParams.set('type', filterType)
+      if (filterStatus) ownParams.set('status', filterStatus)
+      const sharedParams = new URLSearchParams({ limit: '25' })
+      if (filterType) sharedParams.set('type', filterType)
       const [statusResult, ownResult, sharedResult] = await Promise.all([
         apiFetch<{ status: DocumentStatus }>('/documents/status'),
-        canManage ? apiFetch<{ items: DocumentDto[] }>('/documents?limit=25') : Promise.resolve({ items: [] as DocumentDto[] }),
-        canRead ? apiFetch<{ items: DocumentDto[] }>('/documents/shared?limit=25') : Promise.resolve({ items: [] as DocumentDto[] }),
+        canManage ? apiFetch<{ items: DocumentDto[] }>(`/documents?${ownParams.toString()}`) : Promise.resolve({ items: [] as DocumentDto[] }),
+        canRead ? apiFetch<{ items: DocumentDto[] }>(`/documents/shared?${sharedParams.toString()}`) : Promise.resolve({ items: [] as DocumentDto[] }),
       ])
       setStatus(statusResult.status)
       setOwn(ownResult.items)
@@ -177,7 +296,7 @@ export default function DocumentsLive({ user }: { user: UserPublic }) {
     } finally {
       setLoading(false)
     }
-  }, [canManage, canRead])
+  }, [canManage, canRead, filterType, filterStatus])
 
   useEffect(() => {
     void loadLists()
@@ -192,9 +311,14 @@ export default function DocumentsLive({ user }: { user: UserPublic }) {
     setShares([])
     setLogs([])
     setVersions([])
+    setProcessing(null)
+    setVersionFile(null)
+    setVersionNote('')
     try {
       const result = await apiFetch<DetailResponse>(`/documents/${id}`)
       setDetail(result)
+      const statusResult = await apiFetch<{ processing: ProcessingData }>(`/documents/${id}/status`)
+      setProcessing(statusResult.processing)
       if (result.access.canManage) {
         const [shareResult, logResult, versionResult] = await Promise.all([
           apiFetch<{ items: ShareDto[] }>(`/documents/${id}/shares`),
@@ -244,6 +368,36 @@ export default function DocumentsLive({ user }: { user: UserPublic }) {
       setUploadDescription('')
       await loadLists()
       await openDetail(result.document.id)
+    } catch (err) {
+      setActionError(errorText(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const submitVersion = async () => {
+    if (!selectedId) return
+    setActionError(null)
+    setNotice(null)
+    if (!versionFile) {
+      setActionError('Choose a PDF, PNG or JPEG file for the new version.')
+      return
+    }
+    const params = new URLSearchParams()
+    if (versionNote.trim()) params.set('note', versionNote.trim())
+    setBusy(true)
+    try {
+      const result = await uploadRequest(`/documents/${selectedId}/versions?${params.toString()}`, versionFile, {})
+      setNotice(
+        result.document.status === 'PROCESSED_NO_OCR'
+          ? 'New version stored encrypted. OCR is NOT_CONFIGURED, so no text was extracted. Earlier versions are kept in history.'
+          : result.document.status === 'FAILED'
+            ? `New version stored encrypted, but processing failed: ${result.document.error?.message ?? 'unknown error'}`
+            : 'New version stored encrypted and processed. Earlier versions are kept in history.',
+      )
+      setVersionFile(null)
+      setVersionNote('')
+      await refreshAll()
     } catch (err) {
       setActionError(errorText(err))
     } finally {
@@ -399,6 +553,34 @@ export default function DocumentsLive({ user }: { user: UserPublic }) {
       {notice && <div className="state-box" role="status"><strong>Document update</strong>{notice}</div>}
       {loading && own.length === 0 && shared.length === 0 && <div className="state-box" role="status"><strong>Loading documents</strong>Reading authorized document metadata...</div>}
 
+      <div className="live-card">
+        <div className="live-card-head">
+          <div>
+            <h3>Document library</h3>
+            <p className="live-muted" style={{ marginBottom: 0 }}>Filter by category and processing status. Lists come only from authorized endpoints: your own documents and active consent shares.</p>
+          </div>
+          <button className="outline" type="button" onClick={() => void refreshAll()} disabled={busy}>Refresh</button>
+        </div>
+        <div className="live-form-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10, marginTop: 10 }}>
+          <label>
+            <small className="live-muted">Category</small>
+            <select className="select" value={filterType} onChange={event => setFilterType(event.target.value)} aria-label="Filter by category">
+              <option value="">All categories</option>
+              {(status?.documentTypes ?? ['LAB_REPORT', 'PRESCRIPTION', 'DISCHARGE_SUMMARY', 'MEDICAL_CERTIFICATE', 'BLOOD_REPORT', 'OTHER']).map(type => (
+                <option key={type} value={type}>{label(type)}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <small className="live-muted">Processing status</small>
+            <select className="select" value={filterStatus} onChange={event => setFilterStatus(event.target.value)} aria-label="Filter by processing status">
+              <option value="">All statuses</option>
+              {Object.entries(STATUS_LABEL).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+            </select>
+          </label>
+        </div>
+      </div>
+
       {canManage && (
         <div className="live-card">
           <div className="live-card-head">
@@ -551,11 +733,38 @@ export default function DocumentsLive({ user }: { user: UserPublic }) {
                 </div>
               )}
 
-              {detail.extraction.structuredFields && Object.keys(detail.extraction.structuredFields).length > 0 && (
+              {processing && (
                 <div style={{ marginTop: 10 }}>
-                  <p className="live-muted" style={{ marginBottom: 4 }}>Structured fields (pattern-based suggestions, not clinical decisions):</p>
-                  <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, maxHeight: 180, overflow: 'auto' }}>{JSON.stringify(detail.extraction.structuredFields, null, 2)}</pre>
+                  <p className="live-muted" style={{ marginBottom: 4 }}>Processing status and history (metadata only):</p>
+                  <div className="live-head-actions">
+                    <span className={`live-chip ${chipClass(processing.status)}`}>{STATUS_LABEL[processing.status] ?? processing.status}</span>
+                    <span className="live-chip">ATTEMPTS {processing.attemptCount}</span>
+                    <span className={`live-chip ${processing.retryable ? 'warn' : ''}`}>{processing.retryable ? 'RETRY ALLOWED (OWNER)' : 'NOT RETRYABLE'}</span>
+                    {processing.error && <span className="live-chip bad">{processing.error.code}</span>}
+                  </div>
+                  {processing.history.length > 0 && (
+                    <div className="live-table-wrap" style={{ marginTop: 8 }}>
+                      <table className="live-table">
+                        <thead><tr><th>Version</th><th>OCR status</th><th>Provider</th><th>Characters</th><th>Processed</th></tr></thead>
+                        <tbody>
+                          {processing.history.map((entry, index) => (
+                            <tr key={`${entry.version}-${entry.createdAt}-${index}`}>
+                              <td>v{entry.version}</td>
+                              <td><span className={`live-chip ${entry.ocrStatus === 'SUCCEEDED' ? 'ok' : entry.ocrStatus === 'FAILED' ? 'bad' : 'warn'}`}>{entry.ocrStatus}</span>{entry.ocrError ? <small>{entry.ocrError}</small> : null}</td>
+                              <td>{entry.ocrProvider || 'none'}</td>
+                              <td>{entry.textLength}</td>
+                              <td>{formatDate(entry.createdAt)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
+              )}
+
+              {detail.extraction.structuredFields && (
+                <StructuredFieldsView data={detail.extraction.structuredFields} />
               )}
 
               {detail.extraction.limitations.length > 0 && (
@@ -569,6 +778,24 @@ export default function DocumentsLive({ user }: { user: UserPublic }) {
 
               {detail.access.canManage && (
                 <>
+                  <div style={{ marginTop: 14 }}>
+                    <div className="live-card-head"><h3>Upload new version</h3><span className="live-chip">HISTORY KEPT</span></div>
+                    <p className="live-note">Adds a new encrypted version and reprocesses it. Older versions stay in history; only the latest version is shown as current.</p>
+                    <div className="live-form-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 }}>
+                      <label>
+                        <small className="live-muted">New version file (PDF, PNG, JPEG)</small>
+                        <input type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" onChange={event => setVersionFile(event.target.files?.[0] ?? null)} aria-label="New version file" />
+                      </label>
+                      <label>
+                        <small className="live-muted">Version note (optional)</small>
+                        <input className="input" type="text" maxLength={300} value={versionNote} onChange={event => setVersionNote(event.target.value)} placeholder="Example: corrected report" aria-label="Version note" />
+                      </label>
+                    </div>
+                    <div className="live-head-actions" style={{ marginTop: 8 }}>
+                      <button className="outline" type="button" onClick={() => void submitVersion()} disabled={busy || !versionFile}>{busy ? 'Uploading...' : 'Upload version'}</button>
+                    </div>
+                  </div>
+
                   <div style={{ marginTop: 14 }}>
                     <div className="live-card-head"><h3>Consent-based sharing</h3><span className="live-chip">EXPLICIT CONSENT REQUIRED</span></div>
                     <p className="live-note">Share with a specific user ID or an active facility. The target also needs the documents.read permission; every access is logged. Apply the minimum access needed and revoke when no longer required.</p>

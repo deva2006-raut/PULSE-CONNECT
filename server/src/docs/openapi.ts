@@ -84,7 +84,7 @@ export const openApiDocument = {
   openapi: '3.1.0',
   info: {
     title: 'PULSE CONNECT API',
-    version: '0.8.0',
+    version: '0.9.0',
     description:
       'Backend API for the PULSE CONNECT healthcare emergency and blood resource platform. ' +
       'Phase 2 adds health, readiness and documentation endpoints. ' +
@@ -1549,6 +1549,36 @@ export const openApiDocument = {
         responses: { '200': ok('Document deleted', '#/components/schemas/DocumentDeleteResponse'), ...orgErrors },
       },
     },
+    '/documents/{id}/status': {
+      get: {
+        tags: ['Documents'],
+        summary: 'Read document processing status and processing history',
+        description: 'Same authorization as document detail: owner needs documents.manage.own; non-owner needs documents.read and an active consent share, otherwise 404 or 403 and denied access is logged. Returns metadata, current status, attempt count, retryable flag for the owner, last processed time and per-version processing history (version, OCR status, provider, error code, character count, time). Access is logged as VIEW_STATUS. Contents and OCR text are never returned or logged by this endpoint.',
+        security: bearerAuth,
+        parameters: [pathId],
+        responses: { '200': ok('Processing status and history', '#/components/schemas/DocumentStatusResponse'), '410': { $ref: '#/components/responses/Error' }, ...orgErrors },
+      },
+    },
+    '/documents/{id}/extraction': {
+      get: {
+        tags: ['Documents'],
+        summary: 'Read extracted document information without the generated summary',
+        description: 'Same authorization as document detail. Returns document metadata, the latest extraction with OCR text when available, structured fields (document date, issuing facility, report type, tests with values, units and explicit reference ranges, missing and uncertain fields) and limitations. The generated summary is explicitly null; use the summary endpoint. Access is logged as VIEW_EXTRACTION. Extracted values are OCR-based suggestions and never clinical decisions.',
+        security: bearerAuth,
+        parameters: [pathId],
+        responses: { '200': ok('Extracted document information', '#/components/schemas/DocumentExtractionResponse'), '410': { $ref: '#/components/responses/Error' }, ...orgErrors },
+      },
+    },
+    '/documents/{id}/summary': {
+      get: {
+        tags: ['Documents'],
+        summary: 'Read the labelled document summary only',
+        description: 'Same authorization as document detail. Returns only the labelled summary (deterministic rule-based when no AI provider is configured, or AI/external output after the safety guard), OCR status, extraction version and limitations. Raw OCR text is not returned. Access is logged as VIEW_SUMMARY. Summaries may be incomplete or wrong and are never a diagnosis, prescription or treatment advice.',
+        security: bearerAuth,
+        parameters: [pathId],
+        responses: { '200': ok('Labelled document summary', '#/components/schemas/DocumentSummaryResponse'), '410': { $ref: '#/components/responses/Error' }, ...orgErrors },
+      },
+    },
     '/documents/{id}/content': {
       get: {
         tags: ['Documents'],
@@ -2582,6 +2612,53 @@ export const openApiDocument = {
           limitations: { type: 'array', items: { type: 'string' } },
           createdAt: { type: ['string', 'null'], format: 'date-time' },
           classification: { type: 'object', additionalProperties: true },
+        },
+      },
+      DocumentStatusResponse: {
+        type: 'object',
+        required: ['document', 'access', 'processing', 'limitations'],
+        properties: {
+          document: { $ref: '#/components/schemas/Document' },
+          access: { type: 'object', properties: { role: { type: 'string', enum: ['OWNER', 'SHARED', 'ADMIN_SHARED'] }, canManage: { type: 'boolean' } } },
+          processing: {
+            type: 'object',
+            required: ['status', 'version', 'attemptCount', 'retryable', 'history'],
+            properties: {
+              status: { type: 'string', enum: ['UPLOADED', 'PROCESSING', 'PROCESSED', 'PROCESSED_NO_OCR', 'FAILED', 'QUARANTINED', 'DELETED'] },
+              version: { type: 'integer' },
+              attemptCount: { type: 'integer' },
+              error: { type: ['object', 'null'], properties: { code: { type: 'string' }, message: { type: 'string' } } },
+              retryable: { type: 'boolean', description: 'True only for the owner when status is FAILED or PROCESSED_NO_OCR.' },
+              lastProcessedAt: { type: ['string', 'null'], format: 'date-time' },
+              history: { type: 'array', items: { type: 'object', properties: { version: { type: 'integer' }, ocrStatus: { type: 'string', enum: ['NOT_CONFIGURED', 'SUCCEEDED', 'FAILED'] }, ocrProvider: { type: 'string' }, ocrError: { type: ['string', 'null'] }, textLength: { type: 'integer' }, createdAt: { type: 'string', format: 'date-time' } } } },
+            },
+          },
+          limitations: { type: 'array', items: { type: 'string' } },
+        },
+      },
+      DocumentExtractionResponse: {
+        type: 'object',
+        required: ['document', 'extraction', 'summaryAvailable', 'access', 'limitations', 'notice'],
+        properties: {
+          document: { $ref: '#/components/schemas/Document' },
+          extraction: { $ref: '#/components/schemas/DocumentExtraction' },
+          summaryAvailable: { type: 'boolean' },
+          access: { type: 'object', properties: { role: { type: 'string', enum: ['OWNER', 'SHARED', 'ADMIN_SHARED'] }, canManage: { type: 'boolean' } } },
+          limitations: { type: 'array', items: { type: 'string' } },
+          notice: { type: 'string' },
+        },
+      },
+      DocumentSummaryResponse: {
+        type: 'object',
+        required: ['document', 'summary', 'ocrStatus', 'extractionVersion', 'limitations', 'access', 'notice'],
+        properties: {
+          document: { $ref: '#/components/schemas/Document' },
+          summary: { type: ['object', 'null'], properties: { text: { type: 'string' }, generatedBy: { type: 'string', enum: ['DETERMINISTIC', 'AI', 'EXTERNAL'] }, providerStatus: { type: 'string' }, label: { type: 'string' }, limitations: { type: 'array', items: { type: 'string' } } } },
+          ocrStatus: { type: 'string', enum: ['NOT_CONFIGURED', 'SUCCEEDED', 'FAILED'] },
+          extractionVersion: { type: 'integer' },
+          limitations: { type: 'array', items: { type: 'string' } },
+          access: { type: 'object', properties: { role: { type: 'string', enum: ['OWNER', 'SHARED', 'ADMIN_SHARED'] }, canManage: { type: 'boolean' } } },
+          notice: { type: 'string' },
         },
       },
       DocumentUploadResponse: { type: 'object', required: ['document', 'extraction'], properties: { document: { $ref: '#/components/schemas/Document' }, extraction: { $ref: '#/components/schemas/DocumentExtraction' } } },

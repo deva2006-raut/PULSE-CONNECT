@@ -2,7 +2,7 @@
 // Documents are stored encrypted at rest. No OCR, AI summary or clinical decision is automatic.
 
 export const DOCUMENT_CLASSIFIER_VERSION = 'pulse-doc-classifier-v1'
-export const DOCUMENT_STRUCTURED_VERSION = 'pulse-doc-fields-v1'
+export const DOCUMENT_STRUCTURED_VERSION = 'pulse-doc-fields-v2'
 export const DOCUMENT_SUMMARY_VERSION = 'pulse-doc-summary-v1'
 export const DOCUMENT_CONSENT_VERSION = 'document-share-v1'
 

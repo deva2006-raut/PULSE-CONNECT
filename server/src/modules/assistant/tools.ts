@@ -6,7 +6,7 @@ import { AppError } from '../../lib/errors.ts'
 import { getAnalyticsOverview, getBloodDemandForecast, getInventoryForecast } from '../analytics/service.ts'
 import { defaultDocumentServiceDeps } from '../documents/deps.ts'
 import { DOCUMENT_LIMITATIONS } from '../documents/constants.ts'
-import { getDocumentDetail, listOwnDocuments, listSharedDocuments } from '../documents/service.ts'
+import { getDocumentDetail, getDocumentStatus, listOwnDocuments, listSharedDocuments } from '../documents/service.ts'
 import { getDonorProfile } from '../donors/service.ts'
 import { getHospitalDashboard, listAdminFacilities, listMyBloodBanks, listMyHospitals } from '../facilities/service.ts'
 import { getInventoryAlerts, getInventorySummary } from '../inventory/service.ts'
@@ -182,6 +182,7 @@ export const TOOL_PERMISSIONS: Record<string, string | null> = {
   get_my_documents: 'documents.manage.own',
   get_shared_documents: 'documents.read',
   get_document_summary: null,
+  get_document_status: null,
 }
 
 const emptyInput = z.object({}).strict()
@@ -805,11 +806,55 @@ export function createDefaultToolRegistry(
             ocrConfidence: detail.extraction.ocrConfidence,
             summary: detail.extraction.summary,
             structuredFields: detail.extraction.structuredFields,
+            missingFields: (detail.extraction.structuredFields as { missingFields?: unknown } | null)?.missingFields ?? [],
+            uncertainFields: (detail.extraction.structuredFields as { uncertainFields?: unknown } | null)?.uncertainFields ?? [],
             limitations: detail.extraction.limitations,
           },
           notice:
-            'Stored summary and field suggestions only. Raw OCR text and file bytes are not returned. Summaries may be incomplete or wrong and are not medical advice. PULSE AI cannot upload, share, retry or delete documents.',
+            'Stored summary and field suggestions only. Raw OCR text and file bytes are not returned. Missing and uncertain fields are listed from pattern extraction; never treat them as confirmed values. Summaries may be incomplete or wrong and are not medical advice. PULSE AI cannot upload, share, retry or delete documents.',
           limitations: DOCUMENT_LIMITATIONS,
+        }
+      },
+    }),
+  )
+
+  registry.register(
+    defineTool({
+      name: 'get_document_status',
+      description:
+        'Return the processing status, attempt count, safe error code, retryable flag and processing history (version, OCR status, time) for one authorized document id. Works for the owner or for staff with documents.read and an active consent share. Never returns file bytes, OCR text or summary content. PULSE AI cannot retry, upload, share or delete documents.',
+      agent: 'general',
+      requiredPermission: TOOL_PERMISSIONS.get_document_status ?? null,
+      timeoutMs,
+      inputSchema: z.object({ documentId: z.string().uuid('Invalid document id.') }).strict(),
+      handler: async (actor, input: { documentId: string }, context) => {
+        if (!actor.permissions.includes('documents.manage.own') && !actor.permissions.includes('documents.read')) {
+          throw new AppError(403, 'FORBIDDEN', 'Document access permission is required.')
+        }
+        const status = await getDocumentStatus(
+          client,
+          actor,
+          input.documentId,
+          defaultDocumentServiceDeps(),
+          context.meta,
+        )
+        return {
+          document: {
+            id: status.document.id,
+            type: status.document.type,
+            title: status.document.title,
+            status: status.document.status,
+            version: status.document.version,
+            classification: status.document.classification,
+            error: status.document.error,
+            retentionUntil: status.document.retentionUntil,
+            createdAt: status.document.createdAt,
+          },
+          access: status.access,
+          processing: status.processing,
+          notice:
+            'Processing status and metadata only. No OCR text, file bytes or summary content are returned. Retry, upload, share and delete are owner actions in the Documents screen; PULSE AI cannot perform them.',
+          limitations: status.limitations,
         }
       },
     }),

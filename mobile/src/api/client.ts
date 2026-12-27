@@ -140,6 +140,7 @@ async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = DEFA
 export interface FetchOptions {
   method?: string
   body?: unknown
+  rawBody?: ArrayBuffer
   headers?: Record<string, string>
   auth?: boolean
   retryOnUnauthorized?: boolean
@@ -150,7 +151,11 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
   const url = `${API_BASE_URL}${path}`
   const send = async () => {
     const headers: Record<string, string> = { Accept: 'application/json', ...(options.headers ?? {}) }
-    if (options.body !== undefined) headers['Content-Type'] = 'application/json'
+    if (options.rawBody !== undefined) {
+      if (!headers['Content-Type']) headers['Content-Type'] = 'application/octet-stream'
+    } else if (options.body !== undefined) {
+      headers['Content-Type'] = 'application/json'
+    }
     if (options.auth !== false && accessToken) headers.Authorization = `Bearer ${accessToken}`
     return fetchWithTimeout(
       url,
@@ -158,7 +163,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
         method: options.method ?? 'GET',
         headers,
         credentials: 'include',
-        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        body: options.rawBody !== undefined ? options.rawBody : options.body === undefined ? undefined : JSON.stringify(options.body),
       },
       options.timeoutMs,
     )

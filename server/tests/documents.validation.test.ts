@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { decryptBuffer, encryptBuffer } from '../src/lib/encryption.ts'
 import {
+  DeterministicClassificationProvider,
+  DeterministicExtractionProvider,
   DeterministicSummaryProvider,
   NotConfiguredOcrProvider,
   OcrNotConfiguredError,
@@ -13,6 +15,7 @@ import { LocalEncryptedDocumentStorage, isValidStorageKey } from '../src/modules
 import {
   classifyDocument,
   extractStructuredFields,
+  isSummarySafe,
   extractiveExcerpt,
   isRetentionExpired,
   normalizeConfidence,
@@ -101,13 +104,66 @@ describe('classification, structured extraction and summary limitations', () => 
 
   it('extracts pattern-based fields and dates as suggestions only', () => {
     const result = extractStructuredFields('Hemoglobin: 13.5 g/dL\nBlood Group: O+\nDate: 2026-12-01\nRandom note text')
-    expect(result.version).toBe('pulse-doc-fields-v1')
+    expect(result.version).toBe('pulse-doc-fields-v2')
     expect(result.fields.length).toBeGreaterThanOrEqual(2)
-    expect(result.fields[0]).toMatchObject({ label: 'Hemoglobin', value: '13.5', unit: 'g/dL', source: 'OCR_TEXT_PATTERN' })
-    expect(result.fields.every(field => field.confidence <= 0.6)).toBe(true)
+    expect(result.fields[0]).toMatchObject({ label: 'Hemoglobin', value: '13.5', unit: 'g/dL', source: 'OCR_TEXT_PATTERN', uncertain: false })
+    expect(result.fields.every(field => field.confidence <= 0.75)).toBe(true)
     expect(result.dates).toContain('2026-12-01')
     expect(result.notes.join(' ')).toContain('Pattern-based extraction suggestions only')
     expect(result.notes.join(' ')).toContain('Not for diagnosis')
+  })
+
+  it('extracts dates, facility, report type, tests, units and reference ranges and marks missing or uncertain fields', () => {
+    const text = [
+      'LABORATORY REPORT',
+      'Hospital: City Care Hospital',
+      'Date: 2026-12-01',
+      'Hemoglobin: 13.5 g/dL (13.0-17.0)',
+      'Blood Group: O+',
+      'Glucose: 98 mg/dL Reference range: 70-110 mg/dL',
+    ].join('\n')
+    const result = extractStructuredFields(text)
+    expect(result.reportType).toMatchObject({ value: 'LAB_REPORT', present: true, uncertain: false })
+    expect(result.issuingFacility).toMatchObject({ value: 'City Care Hospital', present: true, uncertain: false })
+    expect(result.documentDate).toMatchObject({ value: '2026-12-01', present: true, uncertain: false })
+    expect(result.tests).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'Hemoglobin', value: '13.5', unit: 'g/dL', referenceRange: '13.0-17.0', uncertain: false }),
+      expect.objectContaining({ name: 'Glucose', value: '98', unit: 'mg/dL', referenceRange: '70-110 mg/dL', uncertain: false }),
+    ]))
+    expect(result.tests.some(test => test.name === 'Blood Group')).toBe(false)
+    expect(result.uncertainFields).toContain('Blood Group')
+    expect(result.uncertainFields).not.toContain('Hemoglobin')
+    expect(result.missingFields).not.toContain('documentDate')
+    expect(result.missingFields).not.toContain('issuingFacility')
+    expect(result.missingFields).not.toContain('reportType')
+    expect(result.missingFields).not.toContain('referenceRanges')
+    expect(result.disclaimer).toContain('separate from generated summaries')
+
+    const missing = extractStructuredFields('Random note text with no medical fields')
+    expect(missing.documentDate).toMatchObject({ value: null, present: false, source: 'NOT_FOUND' })
+    expect(missing.issuingFacility).toMatchObject({ value: null, present: false })
+    expect(missing.reportType).toMatchObject({ value: null, present: false })
+    expect(missing.tests).toEqual([])
+    expect(missing.missingFields).toEqual(expect.arrayContaining(['documentDate', 'issuingFacility', 'reportType', 'tests', 'referenceRanges']))
+    expect(missing.notes.join(' ')).toContain('No medical values, units or reference ranges are invented')
+  })
+
+  it('provides provider-independent classification and extraction interfaces with deterministic defaults', () => {
+    const classifier = new DeterministicClassificationProvider()
+    expect(classifier.getStatus()).toMatchObject({ status: 'CONFIGURED', provider: 'deterministic-keywords' })
+    expect(classifier.classify({ text: 'Laboratory report. Glucose 98 mg/dL.' }).type).toBe('LAB_REPORT')
+    const extractor = new DeterministicExtractionProvider()
+    expect(extractor.getStatus()).toMatchObject({ status: 'CONFIGURED', provider: 'deterministic-patterns' })
+    const extracted = extractor.extract({ text: 'Hemoglobin: 13.5 g/dL', ocrConfidence: 0.9 })
+    expect(extracted.tests[0]).toMatchObject({ name: 'Hemoglobin', value: '13.5', unit: 'g/dL' })
+  })
+
+  it('guards summaries against diagnosis, prescription and treatment advice', () => {
+    expect(isSummarySafe('You have diabetes. Take 500 mg of metformin twice daily.')).toBe(false)
+    expect(isSummarySafe('Diagnosis is confirmed.')).toBe(false)
+    expect(isSummarySafe('Recommended medication: antibiotics.')).toBe(false)
+    expect(isSummarySafe('Your treatment should be started today.')).toBe(false)
+    expect(isSummarySafe('Rule-based extractive summary. Hemoglobin 13.5 g/dL. Verify with a qualified professional.')).toBe(true)
   })
 
   it('produces a clearly labelled rule-based summary with limitations and no diagnosis', async () => {

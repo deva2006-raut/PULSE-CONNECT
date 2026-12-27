@@ -14,7 +14,7 @@ import {
   ALLOWED_DOCUMENT_MIME_TYPES,
 } from './constants.ts'
 import { defaultDocumentServiceDeps } from './deps.ts'
-import type { OcrProvider, SummaryProvider } from './providers.ts'
+import type { ClassificationProvider, ExtractionProvider, OcrProvider, SummaryProvider } from './providers.ts'
 import type { DocumentStorage } from './storage.ts'
 import {
   documentAccessLogQuerySchema,
@@ -32,6 +32,9 @@ import {
   deleteDocument,
   getDocumentContent,
   getDocumentDetail,
+  getDocumentExtraction,
+  getDocumentStatus,
+  getDocumentSummary,
   grantDocumentShare,
   listDocumentAccessLog,
   listDocumentShares,
@@ -52,6 +55,8 @@ export interface DocumentsRouterDeps {
   storage?: DocumentStorage
   ocr?: OcrProvider
   summaryProvider?: SummaryProvider
+  classifier?: ClassificationProvider
+  extractor?: ExtractionProvider
   maxUploadBytes?: number
   retentionDays?: number
   shareMaxDays?: number
@@ -120,6 +125,8 @@ export function createDocumentsRouter(deps: DocumentsRouterDeps): Router {
     ...(deps.storage ? { storage: deps.storage } : {}),
     ...(deps.ocr ? { ocr: deps.ocr } : {}),
     ...(deps.summaryProvider ? { summaryProvider: deps.summaryProvider } : {}),
+    ...(deps.classifier ? { classifier: deps.classifier } : {}),
+    ...(deps.extractor ? { extractor: deps.extractor } : {}),
     ...(deps.maxUploadBytes !== undefined ? { maxUploadBytes: deps.maxUploadBytes } : {}),
     ...(deps.retentionDays !== undefined ? { retentionDays: deps.retentionDays } : {}),
     ...(deps.shareMaxDays !== undefined ? { shareMaxDays: deps.shareMaxDays } : {}),
@@ -151,8 +158,14 @@ export function createDocumentsRouter(deps: DocumentsRouterDeps): Router {
           publicUrls: false,
           message: 'Documents are stored in private encrypted storage and served only through authenticated, authorized endpoints.',
         },
-        classifier: { version: DOCUMENT_CLASSIFIER_VERSION },
-        structuredExtraction: { version: DOCUMENT_STRUCTURED_VERSION },
+        classifier: {
+          version: DOCUMENT_CLASSIFIER_VERSION,
+          ...serviceDeps.classifier.getStatus(),
+        },
+        structuredExtraction: {
+          version: DOCUMENT_STRUCTURED_VERSION,
+          ...serviceDeps.extractor.getStatus(),
+        },
         consent: { version: DOCUMENT_CONSENT_VERSION },
         allowedMimeTypes: ALLOWED_DOCUMENT_MIME_TYPES,
         documentTypes: DOCUMENT_TYPES,
@@ -195,6 +208,21 @@ export function createDocumentsRouter(deps: DocumentsRouterDeps): Router {
   router.get('/:id', async (req, res) => {
     const { id } = parseInput(documentIdParamSchema, req.params)
     res.json(await getDocumentDetail(client, currentActor(req), id, serviceDeps, accessMeta(req)))
+  })
+
+  router.get('/:id/status', async (req, res) => {
+    const { id } = parseInput(documentIdParamSchema, req.params)
+    res.json(await getDocumentStatus(client, currentActor(req), id, serviceDeps, accessMeta(req)))
+  })
+
+  router.get('/:id/extraction', async (req, res) => {
+    const { id } = parseInput(documentIdParamSchema, req.params)
+    res.json(await getDocumentExtraction(client, currentActor(req), id, serviceDeps, accessMeta(req)))
+  })
+
+  router.get('/:id/summary', async (req, res) => {
+    const { id } = parseInput(documentIdParamSchema, req.params)
+    res.json(await getDocumentSummary(client, currentActor(req), id, serviceDeps, accessMeta(req)))
   })
 
   router.get('/:id/content', async (req, res) => {

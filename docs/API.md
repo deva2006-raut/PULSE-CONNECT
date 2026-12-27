@@ -230,12 +230,12 @@ Flags are created by the service layer, not by clients. Admin review endpoints a
 
 ### Documents (`/documents`) — Milestone H live
 
-All routes require authentication and enforce ownership, RBAC and explicit consent. No document is exposed through a public URL. Full request/response schemas are in `docs/openapi.json` (v0.8.0) and [`DOCUMENT_INTELLIGENCE_ARCHITECTURE.md`](DOCUMENT_INTELLIGENCE_ARCHITECTURE.md).
+All routes require authentication and enforce ownership, RBAC and explicit consent. No document is exposed through a public URL. Full request/response schemas are in `docs/openapi.json` (v0.9.0) and [`DOCUMENT_INTELLIGENCE_ARCHITECTURE.md`](DOCUMENT_INTELLIGENCE_ARCHITECTURE.md). Security controls are in [`DOCUMENT_SECURITY_AND_PRIVACY.md`](DOCUMENT_SECURITY_AND_PRIVACY.md).
 
-- `GET /documents/status` — honest OCR, summary and storage capability report.
+- `GET /documents/status` — honest OCR, summary, classifier, structured extraction and storage capability report.
 - `POST /documents` — raw PDF/PNG/JPEG upload with metadata query and `X-File-Name` header (`documents.manage.own`); returns metadata, extraction and limitations. OCR `NOT_CONFIGURED` returns 201 with status `PROCESSED_NO_OCR`; provider failure returns 201 with `FAILED`.
-- `GET /documents` — own document metadata; `GET /documents/shared` — documents shared with the caller or active facility (`documents.read` + active consent).
-- `GET /documents/:id` — detail with labelled extraction/summary and limitations; `GET /documents/:id/content` — audited authenticated download.
+- `GET /documents` — own document metadata with optional `type` and `status` filters; `GET /documents/shared` — documents shared with the caller or active facility (`documents.read` + active consent), optional `type` filter.
+- `GET /documents/:id` — detail with labelled extraction/summary and limitations; `GET /documents/:id/status` — processing status, attempts, retryable flag and per-version history; `GET /documents/:id/extraction` — extracted information only (structured fields v2, summary null); `GET /documents/:id/summary` — labelled summary only (no raw OCR text); `GET /documents/:id/content` — audited authenticated download. These views use the same owner/consent authorization and log distinct access actions.
 - `POST /documents/:id/retry`, `GET/POST /documents/:id/versions`, `POST /documents/:id/share`, `GET /documents/:id/shares`, `DELETE /documents/:id/shares/:shareId`, `DELETE /documents/:id`, `GET /documents/:id/access-log`.
 
 ### Health (`/health`) — live

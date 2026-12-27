@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "PULSE CONNECT API",
-    "version": "0.8.0",
+    "version": "0.9.0",
     "description": "Backend API for the PULSE CONNECT healthcare emergency and blood resource platform. Phase 2 adds health, readiness and documentation endpoints. Phase 3 adds authentication, rotating refresh sessions, RBAC and user management. Phase 4 adds the SOS request workflow: creation, verification, donor matching with published ABO/Rh candidate rules, donor accept/decline responses, backup escalation, coordination lifecycle, status history and audit logs. The engine proposes candidates only; qualified hospital and blood-bank staff decide compatibility, eligibility and fulfillment. Phase 5 adds hospital and blood bank registration and verification, staff linking, hospital dashboards and incoming request visibility, component-wise inventory with reservations, expiry sweeps, alerts and audit logs, plus a verified facility network and blood component transfer workflow. Facility addresses are encrypted at rest; inventory states are stock records and never clinical decisions. Phase 6 adds self-service donor endpoints for the Expo app: own donor profile, availability with consent checks, consent grant/revoke, donation history and a privacy-safe digital donor card. Milestone D adds PULSE AI: a grounded multi-agent text assistant with conversation history, a closed allowlist of read-only backend tools, clinical safety rules, prompt-injection defence, per-user rate limiting and an optional OpenAI-compatible provider adapter. No AI provider is configured by default (provider status NOT_CONFIGURED); replies then use fixed rules and live authorized backend data only. No write tools exist: data-changing intents return navigation guidance. Milestone E adds PULSE Voice AI on top of the same assistant: voice input and spoken replies use the platform speech service of the browser or device when available, and only the recognized text is sent to the existing message API. PULSE servers accept and store no audio; server STT/TTS remain NOT_CONFIGURED. Milestone F adds TrustGuard AI: advisory security and fraud-intelligence rules on existing records, explainable risk scoring, an admin-only review queue under /admin/trust-guard (flags.review), human review decisions with notes and audit history, and a read-only aggregate summary tool for PULSE AI. TrustGuard never bans accounts, rejects SOS requests, changes inventory or makes clinical decisions automatically. Milestone G adds Predictive Intelligence: deterministic statistical forecasting on existing records for blood demand, inventory depletion, hospital demand, emergency volume and aggregate donor availability. Every route requires analytics.read and facility scope. Forecasts are unvalidated, advisory and never change inventory, requests, donors or users; recorded snapshots reuse the Prediction table. Milestone H adds Document Intelligence: encrypted private document storage (no public URLs), upload validation against malicious files, deterministic classification, provider-independent OCR and summary interfaces (NOT_CONFIGURED by default), pattern-based structured field extraction, explicit owner-consent sharing with users or facilities, version history, retry, deletion with retained audit metadata and access logs. Documents are never logged; OCR text is labelled as possibly inaccurate, summaries are labelled as rule-based or AI-generated with limitations, and no route diagnoses, prescribes or makes clinical decisions.",
     "license": {
       "name": "MIT"
@@ -6461,6 +6461,171 @@
         }
       }
     },
+    "/documents/{id}/status": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Read document processing status and processing history",
+        "description": "Same authorization as document detail: owner needs documents.manage.own; non-owner needs documents.read and an active consent share, otherwise 404 or 403 and denied access is logged. Returns metadata, current status, attempt count, retryable flag for the owner, last processed time and per-version processing history (version, OCR status, provider, error code, character count, time). Access is logged as VIEW_STATUS. Contents and OCR text are never returned or logged by this endpoint.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Processing status and history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentStatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/documents/{id}/extraction": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Read extracted document information without the generated summary",
+        "description": "Same authorization as document detail. Returns document metadata, the latest extraction with OCR text when available, structured fields (document date, issuing facility, report type, tests with values, units and explicit reference ranges, missing and uncertain fields) and limitations. The generated summary is explicitly null; use the summary endpoint. Access is logged as VIEW_EXTRACTION. Extracted values are OCR-based suggestions and never clinical decisions.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Extracted document information",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentExtractionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/documents/{id}/summary": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Read the labelled document summary only",
+        "description": "Same authorization as document detail. Returns only the labelled summary (deterministic rule-based when no AI provider is configured, or AI/external output after the safety guard), OCR status, extraction version and limitations. Raw OCR text is not returned. Access is logged as VIEW_SUMMARY. Summaries may be incomplete or wrong and are never a diagnosis, prescription or treatment advice.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Labelled document summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentSummaryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/documents/{id}/content": {
       "get": {
         "tags": [
@@ -11560,6 +11725,263 @@
           "classification": {
             "type": "object",
             "additionalProperties": true
+          }
+        }
+      },
+      "DocumentStatusResponse": {
+        "type": "object",
+        "required": [
+          "document",
+          "access",
+          "processing",
+          "limitations"
+        ],
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/Document"
+          },
+          "access": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "type": "string",
+                "enum": [
+                  "OWNER",
+                  "SHARED",
+                  "ADMIN_SHARED"
+                ]
+              },
+              "canManage": {
+                "type": "boolean"
+              }
+            }
+          },
+          "processing": {
+            "type": "object",
+            "required": [
+              "status",
+              "version",
+              "attemptCount",
+              "retryable",
+              "history"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "UPLOADED",
+                  "PROCESSING",
+                  "PROCESSED",
+                  "PROCESSED_NO_OCR",
+                  "FAILED",
+                  "QUARANTINED",
+                  "DELETED"
+                ]
+              },
+              "version": {
+                "type": "integer"
+              },
+              "attemptCount": {
+                "type": "integer"
+              },
+              "error": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                }
+              },
+              "retryable": {
+                "type": "boolean",
+                "description": "True only for the owner when status is FAILED or PROCESSED_NO_OCR."
+              },
+              "lastProcessedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "history": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "integer"
+                    },
+                    "ocrStatus": {
+                      "type": "string",
+                      "enum": [
+                        "NOT_CONFIGURED",
+                        "SUCCEEDED",
+                        "FAILED"
+                      ]
+                    },
+                    "ocrProvider": {
+                      "type": "string"
+                    },
+                    "ocrError": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "textLength": {
+                      "type": "integer"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "limitations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "DocumentExtractionResponse": {
+        "type": "object",
+        "required": [
+          "document",
+          "extraction",
+          "summaryAvailable",
+          "access",
+          "limitations",
+          "notice"
+        ],
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/Document"
+          },
+          "extraction": {
+            "$ref": "#/components/schemas/DocumentExtraction"
+          },
+          "summaryAvailable": {
+            "type": "boolean"
+          },
+          "access": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "type": "string",
+                "enum": [
+                  "OWNER",
+                  "SHARED",
+                  "ADMIN_SHARED"
+                ]
+              },
+              "canManage": {
+                "type": "boolean"
+              }
+            }
+          },
+          "limitations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notice": {
+            "type": "string"
+          }
+        }
+      },
+      "DocumentSummaryResponse": {
+        "type": "object",
+        "required": [
+          "document",
+          "summary",
+          "ocrStatus",
+          "extractionVersion",
+          "limitations",
+          "access",
+          "notice"
+        ],
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/Document"
+          },
+          "summary": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "generatedBy": {
+                "type": "string",
+                "enum": [
+                  "DETERMINISTIC",
+                  "AI",
+                  "EXTERNAL"
+                ]
+              },
+              "providerStatus": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "limitations": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "ocrStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_CONFIGURED",
+              "SUCCEEDED",
+              "FAILED"
+            ]
+          },
+          "extractionVersion": {
+            "type": "integer"
+          },
+          "limitations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "access": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "type": "string",
+                "enum": [
+                  "OWNER",
+                  "SHARED",
+                  "ADMIN_SHARED"
+                ]
+              },
+              "canManage": {
+                "type": "boolean"
+              }
+            }
+          },
+          "notice": {
+            "type": "string"
           }
         }
       },

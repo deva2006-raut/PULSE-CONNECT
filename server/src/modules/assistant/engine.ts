@@ -502,11 +502,57 @@ function renderDocumentSummary(data: Data): string {
   if (fields.length > 0) {
     lines.push('Pattern-based field suggestions (verify against the original; not for diagnosis or treatment):')
     for (const field of fields.slice(0, 8)) {
-      lines.push(`- ${asString(field.label)}: ${asString(field.value)}${asString(field.unit) ? ` ${asString(field.unit)}` : ''}`)
+      lines.push(`- ${asString(field.label)}: ${asString(field.value)}${asString(field.unit) ? ` ${asString(field.unit) }` : ''}${asString(field.referenceRange) ? ` · reference range ${asString(field.referenceRange)}` : ''}${field.uncertain === true ? ' · uncertain' : ''}`)
     }
   }
+  const tests = asArray(structured.tests)
+  if (tests.length > 0) {
+    lines.push('Extracted test suggestions (OCR pattern-based; verify against the original):')
+    for (const test of tests.slice(0, 8)) {
+      lines.push(`- ${asString(test.name)}: ${asString(test.value)}${asString(test.unit) ? ` ${asString(test.unit)}` : ''}${asString(test.referenceRange) ? ` · reference range ${asString(test.referenceRange)}` : ' · no reference range printed'}${test.uncertain === true ? ' · uncertain' : ''}`)
+    }
+  }
+  const attributes: Array<[string, string]> = [
+    ['documentDate', 'Document date'],
+    ['issuingFacility', 'Issuing facility'],
+    ['reportType', 'Report type'],
+  ]
+  for (const [key, title] of attributes) {
+    const attribute = asRecord(structured[key])
+    if (attribute.present === true && asString(attribute.value)) {
+      lines.push(`- ${title}: ${asString(attribute.value)}${attribute.uncertain === true ? ' (uncertain, verify)' : ''}`)
+    } else if (attribute.present === false) {
+      lines.push(`- ${title}: missing in extracted text`)
+    }
+  }
+  const missing = stringList(structured.missingFields)
+  if (missing.length > 0) lines.push(`- Missing or not extracted fields: ${missing.join(', ')}`)
+  const uncertain = stringList(structured.uncertainFields)
+  if (uncertain.length > 0) lines.push(`- Uncertain fields needing verification: ${uncertain.join(', ')}`)
   if (limitations.length > 0) lines.push(`- Limitations: ${limitations.slice(0, 2).join(' ')}`)
-  lines.push('Raw OCR text and file bytes are not returned here. This is not medical advice. PULSE AI cannot diagnose, prescribe, upload, share or delete documents.')
+  lines.push('Raw OCR text and file bytes are not returned here. Extracted data is separate from the generated summary. This is not medical advice. PULSE AI cannot diagnose, prescribe, upload, share or delete documents.')
+  return lines.join('\n')
+}
+
+function renderDocumentStatus(data: Data): string {
+  const doc = asRecord(data.document)
+  const processing = asRecord(data.processing)
+  const error = asRecord(processing.error)
+  const history = asArray(processing.history)
+  const lines = [
+    `Document: ${asString(doc.title)} · type ${asString(doc.type)} · status ${asString(processing.status ?? doc.status)} · version ${asNumber(processing.version ?? doc.version)}`,
+    `- Processing attempts: ${asNumber(processing.attemptCount)} · last processed ${asString(processing.lastProcessedAt) || 'not yet'} · retryable by owner: ${processing.retryable === true ? 'yes, in the Documents screen' : 'no'}`,
+  ]
+  if (asString(error.code)) lines.push(`- Processing error ${asString(error.code)}: ${asString(error.message)}`)
+  if (history.length > 0) {
+    lines.push('Processing history (metadata only):')
+    for (const entry of history.slice(0, 8)) {
+      lines.push(`- Version ${asNumber(entry.version)} · OCR ${asString(entry.ocrStatus)} (${asString(entry.ocrProvider) || 'no provider'})${asString(entry.ocrError) ? ` · ${asString(entry.ocrError)}` : ''} · ${asString(entry.createdAt)}`)
+    }
+  } else {
+    lines.push('- Processing history: none recorded yet.')
+  }
+  lines.push('Status and metadata only. No OCR text, summary content or file bytes are returned. PULSE AI cannot retry, upload, share or delete documents.')
   return lines.join('\n')
 }
 
@@ -566,6 +612,8 @@ function renderToolData(tool: string, data: Data, intent: string): string {
       return renderDocumentList(data)
     case 'get_document_summary':
       return renderDocumentSummary(data)
+    case 'get_document_status':
+      return renderDocumentStatus(data)
     default:
       return TXT.en.fallback
   }
