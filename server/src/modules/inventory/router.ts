@@ -5,6 +5,30 @@ import { requestMeta } from '../../lib/requestMeta.ts'
 import { parseInput } from '../../lib/validation.ts'
 import { createAuthenticate, requirePermission } from '../../middleware/auth.ts'
 import type { Actor } from '../facilities/service.ts'
+import { publishRealtime } from '../realtime/publisher.ts'
+
+type InventoryChange = 'ADDED' | 'SCREENING' | 'QUARANTINED' | 'DISCARDED' | 'ADJUSTED' | 'RESERVED' | 'RELEASED' | 'FULFILLED' | 'EXPIRED'
+type ReservationStatus = 'ACTIVE' | 'FULFILLED' | 'RELEASED' | 'CANCELLED' | 'EXPIRED'
+
+function publishInventoryChange(
+  bankId: string,
+  change: InventoryChange,
+  unit?: { id: string; component: string; bloodGroup: string },
+): void {
+  publishRealtime({
+    type: 'inventory.changed',
+    data: { bankId, change, ...(unit ? { unitId: unit.id, component: unit.component, bloodGroup: unit.bloodGroup } : {}) },
+    scopes: [{ kind: 'blood_bank', id: bankId }],
+  })
+}
+
+function publishReservationChange(bankId: string, reservation: { id: string; status: string }): void {
+  publishRealtime({
+    type: 'reservation.updated',
+    data: { bankId, reservationId: reservation.id, status: reservation.status as ReservationStatus },
+    scopes: [{ kind: 'blood_bank', id: bankId }],
+  })
+}
 import {
   addInventoryUnit,
   adjustUnit,
@@ -63,6 +87,7 @@ export function createInventoryRouter(deps: InventoryRouterDeps): Router {
     const { bankId } = parseInput(bankIdParamSchema, req.params)
     const input = parseInput(addInventoryUnitSchema, req.body)
     const result = await addInventoryUnit(client, currentActor(req), bankId, input, requestMeta(req))
+    publishInventoryChange(bankId, 'ADDED', result.unit)
     res.status(201).json(result)
   })
 
@@ -83,6 +108,7 @@ export function createInventoryRouter(deps: InventoryRouterDeps): Router {
   router.post('/expire', authenticate, canManage, async (req, res) => {
     const { bankId } = parseInput(bankIdParamSchema, req.params)
     const result = await expireOverdueUnits(client, currentActor(req), bankId, requestMeta(req))
+    if (result.expiredUnits > 0) publishInventoryChange(bankId, 'EXPIRED')
     res.json(result)
   })
 
@@ -96,12 +122,16 @@ export function createInventoryRouter(deps: InventoryRouterDeps): Router {
   router.post('/reservations/:reservationId/release', authenticate, canManage, async (req, res) => {
     const { bankId, reservationId } = parseInput(reservationParamSchema, req.params)
     const result = await releaseReservation(client, currentActor(req), bankId, reservationId, requestMeta(req))
+    publishInventoryChange(bankId, 'RELEASED')
+    publishReservationChange(bankId, result.reservation)
     res.json(result)
   })
 
   router.post('/reservations/:reservationId/fulfill', authenticate, canManage, async (req, res) => {
     const { bankId, reservationId } = parseInput(reservationParamSchema, req.params)
     const result = await fulfillReservation(client, currentActor(req), bankId, reservationId, requestMeta(req))
+    publishInventoryChange(bankId, 'FULFILLED')
+    publishReservationChange(bankId, result.reservation)
     res.json(result)
   })
 
@@ -115,6 +145,7 @@ export function createInventoryRouter(deps: InventoryRouterDeps): Router {
     const { bankId, unitId } = parseInput(unitParamSchema, req.params)
     const input = parseInput(screeningUpdateSchema, req.body)
     const result = await updateUnitScreening(client, currentActor(req), bankId, unitId, input, requestMeta(req))
+    publishInventoryChange(bankId, 'SCREENING', result.unit)
     res.json(result)
   })
 
@@ -122,6 +153,7 @@ export function createInventoryRouter(deps: InventoryRouterDeps): Router {
     const { bankId, unitId } = parseInput(unitParamSchema, req.params)
     const input = parseInput(reasonSchema, req.body)
     const result = await quarantineUnit(client, currentActor(req), bankId, unitId, input.reason, requestMeta(req))
+    publishInventoryChange(bankId, 'QUARANTINED', result.unit)
     res.json(result)
   })
 
@@ -129,6 +161,7 @@ export function createInventoryRouter(deps: InventoryRouterDeps): Router {
     const { bankId, unitId } = parseInput(unitParamSchema, req.params)
     const input = parseInput(reasonSchema, req.body)
     const result = await discardUnit(client, currentActor(req), bankId, unitId, input.reason, requestMeta(req))
+    publishInventoryChange(bankId, 'DISCARDED', result.unit)
     res.json(result)
   })
 
@@ -136,6 +169,7 @@ export function createInventoryRouter(deps: InventoryRouterDeps): Router {
     const { bankId, unitId } = parseInput(unitParamSchema, req.params)
     const input = parseInput(adjustUnitSchema, req.body)
     const result = await adjustUnit(client, currentActor(req), bankId, unitId, input, requestMeta(req))
+    publishInventoryChange(bankId, 'ADJUSTED', result.unit)
     res.json(result)
   })
 
@@ -143,6 +177,12 @@ export function createInventoryRouter(deps: InventoryRouterDeps): Router {
     const { bankId, unitId } = parseInput(unitParamSchema, req.params)
     const input = parseInput(reserveUnitSchema, req.body ?? {})
     const result = await reserveUnit(client, currentActor(req), bankId, unitId, input, requestMeta(req))
+    publishInventoryChange(bankId, 'RESERVED', {
+      id: result.reservation.inventoryUnitId,
+      component: result.reservation.component,
+      bloodGroup: result.reservation.bloodGroup,
+    })
+    publishReservationChange(bankId, result.reservation)
     res.status(201).json(result)
   })
 

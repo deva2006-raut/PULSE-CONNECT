@@ -93,5 +93,36 @@ export function createAdminRouter(deps: AdminRouterDeps): Router {
     res.json(result)
   })
 
+  // --- Background job status metadata (users.manage) ---
+  router.get('/jobs', requirePermission('users.manage'), async (_req, res) => {
+    const jobs = await client.backgroundJob.findMany({
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 50,
+      select: {
+        id: true,
+        type: true,
+        entityId: true,
+        status: true,
+        attempts: true,
+        maxAttempts: true,
+        runAt: true,
+        lockedAt: true,
+        lastError: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    })
+    res.json({
+      items: jobs.map(job => ({
+        ...job,
+        runAt: job.runAt.toISOString(),
+        lockedAt: job.lockedAt?.toISOString() ?? null,
+        createdAt: job.createdAt.toISOString(),
+        updatedAt: job.updatedAt.toISOString(),
+      })),
+      notice: 'Background job metadata only. Job payloads are not exposed.',
+    })
+  })
+
   return router
 }

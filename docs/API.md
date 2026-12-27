@@ -132,11 +132,26 @@ Socket.IO real-time events (`request:created`, `request:updated`, `match:notifie
 
 - `GET /hospitals?state=&district=&limit=` — Bearer token required. Lists `VERIFIED` hospitals only with minimal fields: `id`, `name`, `type`, `state`, `district`, `city`. Registration details, addresses and contacts are not returned.
 
-### Notifications (`/notifications`) — planned (outbox records exist in Phase 4)
+### Realtime (`/realtime`) — Milestone I live
 
-- `GET /notifications` (own, cursor paginated)
-- `POST /notifications/:id/read`, `POST /notifications/read-all`
-- `POST /devices` / `DELETE /devices/:id` register push token
+All routes require authentication. WebSocket upgrade uses a one-time ticket, not a bearer token.
+
+- `POST /realtime/ticket` — issue a single-use connection ticket (default TTL 30 s, rate limited 60/min/user) returning `{ ticket, expiresInSeconds, path, tenantId, heartbeatMs }`; returns `503 REALTIME_UNAVAILABLE` when realtime is disabled.
+- `GET /realtime/status` — transport capability: `LIVE`/`UNAVAILABLE`, tenant id, Redis mode, heartbeat/staleness thresholds and `pushProvider: NOT_CONFIGURED`.
+- WebSocket `GET /api/v1/realtime/ws?ticket=...` — authenticated connection. Server sends `ready` then `event` envelopes `{ id, v, type, issuedAt, data }` scoped to the user's authorized channels. Client may send `{ "type": "ping" }` (→ `{ "type": "pong" }`) or `ack` only; 3 invalid frames close the socket with code `1008`. Event types: `sos.created`, `sos.status_changed`, `sos.donor_responded`, `sos.hospital_acknowledged`, `sos.escalated`, `sos.cancelled`, `sos.fulfilled`, `inventory.changed`, `reservation.updated`, `transfer.updated`, `facility.verification_changed`, `operational.alert`, `notification.created`. Payloads are strict allowlists with no patient/donor personal data.
+
+### Notifications (`/notifications`) — Milestone I live
+
+All routes require authentication and act only on the caller's own records (another user's id returns 404). Push/email/SMS providers are `NOT_CONFIGURED`.
+
+- `GET /notifications?limit=&cursor=&unreadOnly=&status=` — own notifications newest first with `unreadCount` and `pushProvider` status.
+- `GET /notifications/unread-count`, `POST /notifications/:id/read`, `POST /notifications/:id/unread`, `POST /notifications/read-all` — unread count and read state (`FAILED` notifications cannot be marked read/unread → 409).
+- `GET /notifications/:id`, `GET /notifications/:id/history` — detail and delivery history (attempts, timestamps, safe error codes, `pushProvider: NOT_CONFIGURED`).
+- `GET /notifications/preferences`, `PUT /notifications/preferences` — in-app and operational-alert preferences (push/email/SMS stored but not delivered).
+- `POST /notifications/devices`, `DELETE /notifications/devices/:id` — register/remove the caller's push device record (token stored encrypted; registration never sends anything while push is `NOT_CONFIGURED`).
+- `GET /admin/jobs` — read-only latest 50 background jobs (`users.manage`). See [`BACKGROUND_JOB_OPERATIONS.md`](BACKGROUND_JOB_OPERATIONS.md).
+
+Full request/response schemas are in `docs/openapi.json` (v0.10.0).
 
 ### Hospitals (`/hospitals`) — live (Phases 4–5)
 
@@ -220,6 +235,7 @@ Flags are created by the service layer, not by clients. Admin review endpoints a
 - `POST /assistant/extract` — text → structured draft request fields
 - `POST /assistant/voice` — transcript or audio → draft fields with confirmation flag
 - `GET /assistant/summary/hospital/:id` — dashboard summary (staff only)
+- PULSE AI has 22 read-only tools; Milestone I adds `get_operational_status` (realtime/notification/background-job status with LIVE/CACHED/STALE/UNAVAILABLE, no writes).
 
 ### Analytics and predictions (`/analytics`) — Phases 7–8
 
@@ -230,7 +246,7 @@ Flags are created by the service layer, not by clients. Admin review endpoints a
 
 ### Documents (`/documents`) — Milestone H live
 
-All routes require authentication and enforce ownership, RBAC and explicit consent. No document is exposed through a public URL. Full request/response schemas are in `docs/openapi.json` (v0.9.0) and [`DOCUMENT_INTELLIGENCE_ARCHITECTURE.md`](DOCUMENT_INTELLIGENCE_ARCHITECTURE.md). Security controls are in [`DOCUMENT_SECURITY_AND_PRIVACY.md`](DOCUMENT_SECURITY_AND_PRIVACY.md).
+All routes require authentication and enforce ownership, RBAC and explicit consent. No document is exposed through a public URL. Full request/response schemas are in `docs/openapi.json` (v0.10.0) and [`DOCUMENT_INTELLIGENCE_ARCHITECTURE.md`](DOCUMENT_INTELLIGENCE_ARCHITECTURE.md). Security controls are in [`DOCUMENT_SECURITY_AND_PRIVACY.md`](DOCUMENT_SECURITY_AND_PRIVACY.md).
 
 - `GET /documents/status` — honest OCR, summary, classifier, structured extraction and storage capability report.
 - `POST /documents` — raw PDF/PNG/JPEG upload with metadata query and `X-File-Name` header (`documents.manage.own`); returns metadata, extraction and limitations. OCR `NOT_CONFIGURED` returns 201 with status `PROCESSED_NO_OCR`; provider failure returns 201 with `FAILED`.

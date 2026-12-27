@@ -76,3 +76,12 @@ The mobile app shows notifications as not configured because these backend piece
 | Server `npm test` | NOT RUN — local PostgreSQL on port 5432 was down and Docker was unavailable; no server code changed in Milestone C. API tests last passed (117 tests) at the Milestone B baseline `162da9c`. |
 | Android emulator/device run | NOT RUN — no Android SDK/adb/emulator/device on this machine |
 | Push delivery | NOT ENABLED — blocked on Milestone F backend and credentials |
+
+## Milestone I — Real-time and notifications
+
+- `RealtimeProvider` (`mobile/src/realtime/RealtimeContext.tsx`): ticket → WebSocket, heartbeat, bounded backoff reconnect with a new ticket, `AppState` background pause and foreground resume/refresh, `NetInfo` offline handling, stale detection; no background push claim.
+- `app/_layout.tsx`: connection pill, stale warning banner, notification bell with unread badge → `/app/notifications`.
+- `app/notifications.tsx`: in-app notification centre (All/Unread filter, unread count, mark read/unread, mark all read, delivery history, preference toggles, pull-to-refresh, explicit `NOT_CONFIGURED` push note).
+- Live SOS refresh on realtime revision: `RequestsScreen.tsx` (personal/hospital lists), `RequestDetailScreen.tsx`, `MatchesPanel.tsx` (donor invitations).
+- `notificationBoundary.ts` updated: in-app notifications live via API + realtime while open; push delivery remains `NOT_CONFIGURED`.
+- Verified: mobile typecheck, Expo Doctor (20/20) and Android export pass. Device/emulator runtime not available.

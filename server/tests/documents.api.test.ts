@@ -683,9 +683,9 @@ describe('PULSE AI read-only document tools and safety', () => {
   const staffBActor: AssistantActor = { userId: DOC_IDS.hospitalBStaff, roles: ['HOSPITAL_STAFF'], permissions: ['documents.manage.own', 'documents.read'] }
   const noPermActor: AssistantActor = { userId: DOC_IDS.noDocPerm, roles: ['PATIENT'], permissions: ['requests.create'] }
 
-  it('registers 21 read-only tools and gates document tools on document permissions', async () => {
-    expect(Object.keys(TOOL_PERMISSIONS)).toHaveLength(21)
-    expect(defaultToolMetadata()).toHaveLength(21)
+  it('registers 22 read-only tools and gates document tools on document permissions', async () => {
+    expect(Object.keys(TOOL_PERMISSIONS)).toHaveLength(22)
+    expect(defaultToolMetadata()).toHaveLength(22)
     expect(TOOL_PERMISSIONS.get_my_documents).toBe('documents.manage.own')
     expect(TOOL_PERMISSIONS.get_shared_documents).toBe('documents.read')
     expect(TOOL_PERMISSIONS.get_document_summary).toBeNull()
@@ -697,7 +697,7 @@ describe('PULSE AI read-only document tools and safety', () => {
     const fake = createFakeDocumentsClient()
     const registry = createDefaultToolRegistry(fake.client)
     expect(registry.listMetadata().every(tool => tool.readOnly)).toBe(true)
-    expect(registry.listMetadata()).toHaveLength(21)
+    expect(registry.listMetadata()).toHaveLength(22)
     const forbiddenOwn = await registry.execute('get_my_documents', noPermActor, {})
     expect(forbiddenOwn).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } })
     const forbiddenShared = await registry.execute('get_shared_documents', ownerActor, {})

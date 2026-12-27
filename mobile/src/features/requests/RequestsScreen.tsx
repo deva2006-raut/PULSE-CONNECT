@@ -5,6 +5,7 @@ import { apiFetch } from '../../api/client'
 import type { HospitalOwner, SosRequest } from '../../api/types'
 import { useAuth } from '../../auth/AuthContext'
 import { useApi } from '../../hooks/useApi'
+import { useRealtime } from '../../realtime/RealtimeContext'
 import { AppText } from '../../components/ui/AppText'
 import { Banner, EmptyState, ErrorState, LoadingState, SafetyNote, SyntheticBadge } from '../../components/ui/States'
 import { Button } from '../../components/ui/Button'
@@ -49,7 +50,8 @@ function PersonalRequests() {
   const router = useRouter()
   const canCreate = Boolean(user?.permissions.includes('requests.create'))
   const isAdmin = workspace === 'admin'
-  const requestsApi = useApi(() => apiFetch<{ items: SosRequest[] }>('/requests?limit=25'), [])
+  const realtime = useRealtime()
+  const requestsApi = useApi(() => apiFetch<{ items: SosRequest[] }>('/requests?limit=25'), [realtime.revision])
   const [filter, setFilter] = useState(ALL)
   const items = requestsApi.data?.items ?? []
   const openCount = items.filter(item => !CLOSED_REQUEST_STATUSES.includes(item.status)).length
@@ -126,6 +128,7 @@ function PersonalRequests() {
 
 function HospitalRequests() {
   const router = useRouter()
+  const realtime = useRealtime()
   const orgsApi = useApi(() => apiFetch<{ items: HospitalOwner[] }>('/hospitals/mine'), [])
   const orgs = orgsApi.data?.items ?? []
   const [orgId, setOrgId] = useState('')
@@ -136,7 +139,7 @@ function HospitalRequests() {
   const query = filter === ALL ? '/hospitals/%s/requests?limit=25' : `/hospitals/%s/requests?limit=25&status=${filter}`
   const requestsApi = useApi(
     () => apiFetch<{ items: SosRequest[] }>(query.replace('%s', orgId)),
-    [orgId, filter],
+    [orgId, filter, realtime.revision],
     Boolean(orgId),
   )
   const selected = orgs.find(item => item.id === orgId) ?? orgs[0] ?? null

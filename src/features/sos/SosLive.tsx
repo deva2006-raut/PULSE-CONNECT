@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { API_BASE_URL, ApiError, apiFetch } from '../../api/client.ts'
 import type { DonorMatchItem, HospitalPublic, SosRequest, UserPublic } from '../../api/client.ts'
+import { useRealtime } from '../realtime/RealtimeContext.tsx'
 import './SosLive.css'
 
 const BLOOD_GROUPS = [
@@ -116,6 +117,32 @@ export default function SosLive({ user, focusRequestId, focusCreate, onFocusHand
       active = false
     }
   }, [user, loadData])
+
+  const realtime = useRealtime()
+  const selectedRef = useRef<SosRequest | null>(null)
+  selectedRef.current = selected
+  const lastRealtimeRevision = useRef(0)
+
+  useEffect(() => {
+    if (realtime.revision === 0 || realtime.revision === lastRealtimeRevision.current) return
+    lastRealtimeRevision.current = realtime.revision
+    let active = true
+    void (async () => {
+      try {
+        await loadData(user)
+        const currentId = selectedRef.current?.id
+        if (currentId) {
+          const result = await apiFetch<{ request: SosRequest }>(`/requests/${currentId}`)
+          if (active) setSelected(result.request)
+        }
+      } catch {
+        // Keep the last loaded data; the connection indicator shows that it may be stale.
+      }
+    })()
+    return () => {
+      active = false
+    }
+  }, [realtime.revision, loadData, user])
 
   useEffect(() => {
     if (!focusRequestId || loading) return

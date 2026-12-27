@@ -4,6 +4,7 @@ import { encryptField } from '../../lib/encryption.ts'
 import { AppError, notFound } from '../../lib/errors.ts'
 import { writeAuditLog } from '../../services/auditLog.ts'
 import { safeAudit, type RequestMeta } from '../users/service.ts'
+import { publishRealtime } from '../realtime/publisher.ts'
 import {
   candidateNote,
   checkCompatibility,
@@ -52,6 +53,15 @@ function isAdmin(actor: Actor): boolean {
 
 function actorRole(actor: Actor): string | null {
   return actor.roles[0] ?? null
+}
+
+/** Recipients for SOS lifecycle events: requester, linked hospital staff, admins. */
+function sosEventScopes(requestedById: string, hospitalId: string | null) {
+  return [
+    { kind: 'user' as const, id: requestedById },
+    ...(hospitalId ? [{ kind: 'hospital' as const, id: hospitalId }] : []),
+    { kind: 'admin' as const },
+  ]
 }
 
 async function getStaffHospitalIds(client: PrismaClient, userId: string): Promise<string[]> {
@@ -324,6 +334,20 @@ export async function createSos(
     },
     ...meta,
   })
+  publishRealtime({
+    type: 'sos.created',
+    data: {
+      requestId: row.id,
+      code: row.code,
+      status: 'SUBMITTED',
+      priority: row.priority,
+      bloodGroup: row.bloodGroup,
+      component: row.component,
+      unitsRequired: row.unitsRequired,
+    },
+    scopes: sosEventScopes(row.requestedById, row.hospitalId),
+    dedupeKey: `sos:${row.id}:created`,
+  })
   return { request: toRequestDto(row), idempotent: false }
 }
 
@@ -485,7 +509,7 @@ export async function verifyRequest(
 ): Promise<RequestDto> {
   const request = await client.bloodRequest.findUnique({
     where: { id: requestId },
-    select: { id: true, status: true, hospitalId: true },
+    select: { id: true, code: true, status: true, hospitalId: true, requestedById: true },
   })
   if (!request) throw notFound('Request not found')
   await assertCanCoordinate(client, actor, request)
@@ -521,6 +545,12 @@ export async function verifyRequest(
     entityType: 'BloodRequest',
     entityId: request.id,
     ...meta,
+  })
+  publishRealtime({
+    type: 'sos.status_changed',
+    data: { requestId: request.id, code: request.code, status: 'VALIDATED' },
+    scopes: sosEventScopes(request.requestedById, request.hospitalId),
+    dedupeKey: `sos:${request.id}:validated`,
   })
   return getRequestDetail(client, actor, request.id)
 }
@@ -633,6 +663,7 @@ export async function startMatching(
       code: true,
       status: true,
       hospitalId: true,
+      requestedById: true,
       bloodGroup: true,
       component: true,
       priority: true,
@@ -733,6 +764,16 @@ export async function startMatching(
     },
     ...meta,
   })
+  publishRealtime({
+    type: 'sos.status_changed',
+    data: {
+      requestId: request.id,
+      code: request.code,
+      status: candidates.length > 0 ? 'DONORS_NOTIFIED' : 'MATCHING',
+    },
+    scopes: sosEventScopes(request.requestedById, request.hospitalId),
+    dedupeKey: `sos:${request.id}:matching-started`,
+  })
   return getRequestDetail(client, actor, request.id)
 }
 
@@ -772,7 +813,7 @@ async function escalateIfExhausted(
 ): Promise<{ escalated: boolean; backupCandidates: number }> {
   const request = await client.bloodRequest.findUnique({
     where: { id: requestId },
-    select: { id: true, status: true },
+    select: { id: true, code: true, status: true, hospitalId: true, requestedById: true },
   })
   if (!request || !ACTIVE_MATCH_REQUEST_STATUSES.includes(request.status)) {
     return { escalated: false, backupCandidates: 0 }
@@ -832,6 +873,12 @@ async function escalateIfExhausted(
       ...meta,
     })
   }
+  publishRealtime({
+    type: 'sos.escalated',
+    data: { requestId, code: request.code, status: 'ESCALATED', automatic },
+    scopes: sosEventScopes(request.requestedById, request.hospitalId),
+    dedupeKey: `sos:${requestId}:escalated:${automatic ? 'auto' : 'manual'}:${backupCandidates}`,
+  })
   return { escalated: true, backupCandidates }
 }
 
@@ -843,7 +890,7 @@ export async function escalateRequest(
 ): Promise<RequestDto> {
   const request = await client.bloodRequest.findUnique({
     where: { id: requestId },
-    select: { id: true, status: true, hospitalId: true },
+    select: { id: true, code: true, status: true, hospitalId: true, requestedById: true },
   })
   if (!request) throw notFound('Request not found')
   await assertCanCoordinate(client, actor, request)
@@ -891,6 +938,12 @@ export async function escalateRequest(
     metadata: { manual: true, backupCandidates: backupCount },
     ...meta,
   })
+  publishRealtime({
+    type: 'sos.escalated',
+    data: { requestId, code: request.code, status: 'ESCALATED', automatic: false },
+    scopes: sosEventScopes(request.requestedById, request.hospitalId),
+    dedupeKey: `sos:${requestId}:escalated:manual:${Date.now()}`,
+  })
   return getRequestDetail(client, actor, requestId)
 }
 
@@ -928,6 +981,7 @@ export async function respondToMatch(
           code: true,
           requestedById: true,
           status: true,
+          hospitalId: true,
           priority: true,
           bloodGroup: true,
           component: true,
@@ -1083,8 +1137,19 @@ export async function respondToMatch(
       status: true,
       respondedAt: true,
       expiresAt: true,
-      request: { select: { id: true, code: true, status: true } },
+      request: { select: { id: true, code: true, status: true, requestedById: true, hospitalId: true } },
     },
+  })
+  publishRealtime({
+    type: 'sos.donor_responded',
+    data: {
+      requestId: refreshed.request.id,
+      code: refreshed.request.code,
+      status: refreshed.request.status,
+      response: response === 'ACCEPT' ? 'ACCEPTED' : 'DECLINED',
+    },
+    scopes: sosEventScopes(refreshed.request.requestedById, refreshed.request.hospitalId),
+    dedupeKey: `sos:${refreshed.request.id}:donor-response:${match.id}:${response}`,
   })
   return {
     idempotent: false,
@@ -1183,10 +1248,17 @@ async function loadCoordinatedRequest(
   client: PrismaClient,
   actor: Actor,
   requestId: string,
-): Promise<{ id: string; status: RequestStatus; hospitalId: string | null; unitsRequired: number }> {
+): Promise<{
+  id: string
+  code: string
+  status: RequestStatus
+  hospitalId: string | null
+  unitsRequired: number
+  requestedById: string
+}> {
   const request = await client.bloodRequest.findUnique({
     where: { id: requestId },
-    select: { id: true, status: true, hospitalId: true, unitsRequired: true },
+    select: { id: true, code: true, status: true, hospitalId: true, unitsRequired: true, requestedById: true },
   })
   if (!request) throw notFound('Request not found')
   await assertCanCoordinate(client, actor, request)
@@ -1222,6 +1294,12 @@ export async function confirmRequest(
     entityType: 'BloodRequest',
     entityId: request.id,
     ...meta,
+  })
+  publishRealtime({
+    type: 'sos.hospital_acknowledged',
+    data: { requestId: request.id, code: request.code, status: 'HOSPITAL_CONFIRMED' },
+    scopes: sosEventScopes(request.requestedById, request.hospitalId),
+    dedupeKey: `sos:${request.id}:hospital-confirmed`,
   })
   return getRequestDetail(client, actor, request.id)
 }
@@ -1267,6 +1345,18 @@ export async function fulfillRequest(
     metadata: { unitsFulfilled, unitsRequired: request.unitsRequired },
     ...meta,
   })
+  publishRealtime({
+    type: 'sos.fulfilled',
+    data: {
+      requestId: request.id,
+      code: request.code,
+      status: 'FULFILLED',
+      unitsFulfilled,
+      unitsRequired: request.unitsRequired,
+    },
+    scopes: sosEventScopes(request.requestedById, request.hospitalId),
+    dedupeKey: `sos:${request.id}:fulfilled`,
+  })
   return getRequestDetail(client, actor, request.id)
 }
 
@@ -1279,7 +1369,7 @@ export async function cancelRequest(
 ): Promise<RequestDto> {
   const request = await client.bloodRequest.findUnique({
     where: { id: requestId },
-    select: { id: true, status: true, hospitalId: true, requestedById: true },
+    select: { id: true, code: true, status: true, hospitalId: true, requestedById: true },
   })
   if (!request) throw notFound('Request not found')
 
@@ -1323,6 +1413,12 @@ export async function cancelRequest(
     entityId: request.id,
     ...meta,
   })
+  publishRealtime({
+    type: 'sos.cancelled',
+    data: { requestId: request.id, code: request.code, status: 'CANCELLED' },
+    scopes: sosEventScopes(request.requestedById, request.hospitalId),
+    dedupeKey: `sos:${request.id}:cancelled`,
+  })
   return getRequestDetail(client, actor, request.id)
 }
 
@@ -1360,6 +1456,12 @@ export async function expireRequest(
     entityType: 'BloodRequest',
     entityId: request.id,
     ...meta,
+  })
+  publishRealtime({
+    type: 'sos.status_changed',
+    data: { requestId: request.id, code: request.code, status: 'EXPIRED', reason: 'EXPIRED' },
+    scopes: sosEventScopes(request.requestedById, request.hospitalId),
+    dedupeKey: `sos:${request.id}:expired`,
   })
   return getRequestDetail(client, actor, request.id)
 }

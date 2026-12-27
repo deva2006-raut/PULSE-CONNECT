@@ -14,6 +14,7 @@ import { getRequestDetail, listDonorMatches, listRequests, listVerifiedHospitals
 import { getNetworkAvailability, listTransfers } from '../transfers/service.ts'
 import { getTrustGuardSummary } from '../trustguard/service.ts'
 import { getProfile, listUsers } from '../users/service.ts'
+import { buildOperationalStatus } from './operationalStatus.ts'
 import { sanitizeToolOutput } from './redaction.ts'
 import { emptyRequestMeta, type AgentId, type AssistantActor, type ToolContext, type ToolDefinition, type ToolMetadata, type ToolResult } from './types.ts'
 
@@ -183,6 +184,7 @@ export const TOOL_PERMISSIONS: Record<string, string | null> = {
   get_shared_documents: 'documents.read',
   get_document_summary: null,
   get_document_status: null,
+  get_operational_status: null,
 }
 
 const emptyInput = z.object({}).strict()
@@ -857,6 +859,19 @@ export function createDefaultToolRegistry(
           limitations: status.limitations,
         }
       },
+    }),
+  )
+
+  registry.register(
+    defineTool({
+      name: 'get_operational_status',
+      description:
+        'Return a read-only operational snapshot for the signed-in account: realtime transport state, scoped SOS request status counts and own unread notification count. Each section is labelled LIVE, CACHED, STALE or UNAVAILABLE. Never returns patient or donor details, never writes, never dispatches help and never triggers emergency actions.',
+      agent: 'general',
+      requiredPermission: TOOL_PERMISSIONS.get_operational_status ?? null,
+      timeoutMs,
+      inputSchema: emptyInput,
+      handler: async (actor: AssistantActor) => buildOperationalStatus(client, actor, { now: new Date() }),
     }),
   )
 

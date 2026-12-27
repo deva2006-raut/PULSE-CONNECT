@@ -5,6 +5,7 @@ import { requestMeta } from '../../lib/requestMeta.ts'
 import { parseInput } from '../../lib/validation.ts'
 import { createAuthenticate, requirePermission } from '../../middleware/auth.ts'
 import type { Actor } from '../facilities/service.ts'
+import { publishRealtime } from '../realtime/publisher.ts'
 import { idParamSchema } from '../requests/schemas.ts'
 import {
   approveTransfer,
@@ -30,6 +31,32 @@ export interface TransfersRouterDeps {
   client: PrismaClient
 }
 
+function publishTransferUpdated(transfer: {
+  id: string
+  code: string
+  status: string
+  fromBloodBank: { id: string }
+  toBloodBank: { id: string } | null
+  toHospital: { id: string } | null
+  items: unknown[]
+}): void {
+  publishRealtime({
+    type: 'transfer.updated',
+    data: {
+      transferId: transfer.id,
+      code: transfer.code,
+      status: transfer.status as 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'DISPATCHED' | 'RECEIVED' | 'CANCELLED',
+      unitCount: transfer.items.length,
+    },
+    scopes: [
+      { kind: 'blood_bank', id: transfer.fromBloodBank.id },
+      ...(transfer.toBloodBank ? [{ kind: 'blood_bank' as const, id: transfer.toBloodBank.id }] : []),
+      ...(transfer.toHospital ? [{ kind: 'hospital' as const, id: transfer.toHospital.id }] : []),
+      { kind: 'admin' },
+    ],
+  })
+}
+
 function currentActor(req: Express.Request): Actor {
   if (!req.auth) throw new AppError(401, 'UNAUTHENTICATED', 'Authentication required.')
   return req.auth
@@ -44,6 +71,7 @@ export function createTransfersRouter(deps: TransfersRouterDeps): Router {
   router.post('/', async (req, res) => {
     const input = parseInput(createTransferSchema, req.body)
     const result = await createTransfer(client, currentActor(req), input, requestMeta(req))
+    publishTransferUpdated(result.transfer)
     res.status(201).json(result)
   })
 
@@ -68,6 +96,7 @@ export function createTransfersRouter(deps: TransfersRouterDeps): Router {
   router.post('/:id/approve', async (req, res) => {
     const { id } = parseInput(idParamSchema, req.params)
     const result = await approveTransfer(client, currentActor(req), id, requestMeta(req))
+    publishTransferUpdated(result.transfer)
     res.json(result)
   })
 
@@ -75,6 +104,7 @@ export function createTransfersRouter(deps: TransfersRouterDeps): Router {
     const { id } = parseInput(idParamSchema, req.params)
     const input = parseInput(rejectTransferSchema, req.body)
     const result = await rejectTransfer(client, currentActor(req), id, input.reason, requestMeta(req))
+    publishTransferUpdated(result.transfer)
     res.json(result)
   })
 
@@ -82,6 +112,7 @@ export function createTransfersRouter(deps: TransfersRouterDeps): Router {
     const { id } = parseInput(idParamSchema, req.params)
     const input = parseInput(dispatchTransferSchema, req.body ?? {})
     const result = await dispatchTransfer(client, currentActor(req), id, input.note, requestMeta(req))
+    publishTransferUpdated(result.transfer)
     res.json(result)
   })
 
@@ -89,6 +120,7 @@ export function createTransfersRouter(deps: TransfersRouterDeps): Router {
     const { id } = parseInput(idParamSchema, req.params)
     parseInput(emptyTransferActionSchema, req.body ?? {})
     const result = await receiveTransfer(client, currentActor(req), id, requestMeta(req))
+    publishTransferUpdated(result.transfer)
     res.json(result)
   })
 
@@ -96,6 +128,7 @@ export function createTransfersRouter(deps: TransfersRouterDeps): Router {
     const { id } = parseInput(idParamSchema, req.params)
     const input = parseInput(cancelTransferSchema, req.body ?? {})
     const result = await cancelTransfer(client, currentActor(req), id, input.reason, requestMeta(req))
+    publishTransferUpdated(result.transfer)
     res.json(result)
   })
 

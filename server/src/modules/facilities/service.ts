@@ -4,6 +4,7 @@ import { AppError, notFound } from '../../lib/errors.ts'
 import type { RequestMeta } from '../../lib/requestMeta.ts'
 import { safeAudit } from '../users/service.ts'
 import { requestInclude, toLifecycleStatus, toRequestDto, type LifecycleStatus, type RequestDto } from '../requests/dto.ts'
+import { publishRealtime } from '../realtime/publisher.ts'
 
 export interface Actor {
   userId: string
@@ -927,6 +928,15 @@ export async function reviewFacilityVerification(
     entityId: orgId,
     metadata: { from: current.verificationStatus, to: input.decision },
     ...meta,
+  })
+
+  publishRealtime({
+    type: 'facility.verification_changed',
+    data: { facilityKind: kind, facilityId: orgId, verificationStatus: input.decision },
+    scopes: [
+      { kind: 'admin' },
+      kind === 'HOSPITAL' ? { kind: 'hospital', id: orgId } : { kind: 'blood_bank', id: orgId },
+    ],
   })
 
   if (kind === 'HOSPITAL') return { hospital: await loadOwnerHospital(client, orgId) }

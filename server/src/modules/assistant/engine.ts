@@ -556,6 +556,41 @@ function renderDocumentStatus(data: Data): string {
   return lines.join('\n')
 }
 
+function renderOperationalStatus(data: Data): string {
+  const realtime = asRecord(data.realtime)
+  const sos = asRecord(data.sos)
+  const notifications = asRecord(data.notifications)
+  const services = asRecord(data.services)
+  const lines = [
+    'Operational status (read-only snapshot):',
+    `- Real-time service: ${asString(realtime.service) || 'UNAVAILABLE'} · data freshness: ${asString(realtime.freshness) || 'UNAVAILABLE'} · transport ${asString(realtime.transport) || 'websocket'} · Redis fan-out ${asString(realtime.redis) || 'NOT_CONFIGURED'}`,
+    `- Last broadcast event: ${asString(realtime.lastEventAt) || 'none recorded'} · active connections: ${asNumber(realtime.activeConnections)} · stale after ${asNumber(realtime.staleAfterSeconds)}s`,
+    `- ${asString(realtime.reason) || 'No realtime detail available.'}`,
+  ]
+  if (asString(sos.freshness) === 'UNAVAILABLE') {
+    lines.push(`- SOS operational data: UNAVAILABLE (${asString(sos.reason) || 'not available for your role'})`)
+  } else {
+    lines.push(
+      `- SOS requests (${asString(sos.scope) || 'authorized scope'}): ${asNumber(sos.total)} total · data freshness ${asString(sos.freshness) || 'LIVE'} · as of ${asString(sos.asOf)}`,
+    )
+    const byStatus = asRecord(sos.byStatus)
+    for (const [status, count] of Object.entries(byStatus)) {
+      lines.push(`  - ${status.replaceAll('_', ' ')}: ${asNumber(count)}`)
+    }
+    if (Object.keys(byStatus).length === 0) lines.push('  - No requests in your authorized scope.')
+  }
+  if (asString(notifications.freshness) === 'UNAVAILABLE') {
+    lines.push(`- Notifications: UNAVAILABLE (${asString(notifications.reason) || 'not available'})`)
+  } else {
+    lines.push(`- Your unread notifications: ${asNumber(notifications.unreadCount)} · freshness ${asString(notifications.freshness) || 'LIVE'}`)
+  }
+  lines.push(
+    `- Services: database ${asString(services.database) || 'UNAVAILABLE'} · realtime ${asString(services.realtime) || 'UNAVAILABLE'} · Redis ${asString(services.redis) || 'NOT_CONFIGURED'} · push provider ${asString(services.pushProvider) || 'NOT_CONFIGURED'}`,
+  )
+  lines.push('Freshness labels: LIVE = current query or recent realtime event; CACHED = realtime service running but no recent broadcast, figures from the latest database read; STALE = multi-instance fan-out degraded; UNAVAILABLE = could not be reached. Push delivery is NOT_CONFIGURED. No emergency service was dispatched by PULSE AI, and PULSE AI cannot change records, dispatch help or trigger emergency actions.')
+  return lines.join('\n')
+}
+
 function renderProfile(data: Data): string {
   const roles = stringList(data.roles)
   return [
@@ -614,6 +649,8 @@ function renderToolData(tool: string, data: Data, intent: string): string {
       return renderDocumentSummary(data)
     case 'get_document_status':
       return renderDocumentStatus(data)
+    case 'get_operational_status':
+      return renderOperationalStatus(data)
     default:
       return TXT.en.fallback
   }

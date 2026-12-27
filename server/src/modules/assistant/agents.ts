@@ -10,7 +10,7 @@ export const AGENTS: Record<AgentId, AgentDefinition> = {
     code: 'G',
     name: 'General Conversation Agent',
     description: 'Greets users, explains the platform, routes operational questions and guides safe navigation.',
-    allowedTools: ['get_my_profile', 'get_my_documents', 'get_shared_documents', 'get_document_summary', 'get_document_status'],
+    allowedTools: ['get_my_profile', 'get_my_documents', 'get_shared_documents', 'get_document_summary', 'get_document_status', 'get_operational_status'],
     defaultTool: 'get_my_profile',
     requiredPermissions: [],
   },
@@ -260,6 +260,11 @@ export function routeMessage(
       return finish('donor', 'donor_offers', pickTool('donor', 'get_my_donor_matches', {}, allowed), 0.9)
     }
     return finish('donor', 'donor_profile', pickTool('donor', 'get_my_donor_profile', {}, allowed), 0.85)
+  }
+
+  // 4a. Operational status (read-only): live, cached, stale or unavailable service state.
+  if (/(\b(operational status|system status|services? status|live status|live data|realtime status|real[- ]?time status|is (the )?real[- ]?time|connection status|live updates?|stale data|cached data|current operational|what is live|any live (updates?|events?))\b|(लाइव स्थिति|सिस्टम स्थिति|ऑपरेशनल स्थिति))/iu.test(lower)) {
+    return finish('general', 'operational_status', pickTool('general', 'get_operational_status', {}, allowed), 0.9)
   }
 
   // 4b. Predictive Intelligence (read-only, analytics.read; always labelled unvalidated).

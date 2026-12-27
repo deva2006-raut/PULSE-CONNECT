@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "PULSE CONNECT API",
-    "version": "0.9.0",
+    "version": "0.10.0",
     "description": "Backend API for the PULSE CONNECT healthcare emergency and blood resource platform. Phase 2 adds health, readiness and documentation endpoints. Phase 3 adds authentication, rotating refresh sessions, RBAC and user management. Phase 4 adds the SOS request workflow: creation, verification, donor matching with published ABO/Rh candidate rules, donor accept/decline responses, backup escalation, coordination lifecycle, status history and audit logs. The engine proposes candidates only; qualified hospital and blood-bank staff decide compatibility, eligibility and fulfillment. Phase 5 adds hospital and blood bank registration and verification, staff linking, hospital dashboards and incoming request visibility, component-wise inventory with reservations, expiry sweeps, alerts and audit logs, plus a verified facility network and blood component transfer workflow. Facility addresses are encrypted at rest; inventory states are stock records and never clinical decisions. Phase 6 adds self-service donor endpoints for the Expo app: own donor profile, availability with consent checks, consent grant/revoke, donation history and a privacy-safe digital donor card. Milestone D adds PULSE AI: a grounded multi-agent text assistant with conversation history, a closed allowlist of read-only backend tools, clinical safety rules, prompt-injection defence, per-user rate limiting and an optional OpenAI-compatible provider adapter. No AI provider is configured by default (provider status NOT_CONFIGURED); replies then use fixed rules and live authorized backend data only. No write tools exist: data-changing intents return navigation guidance. Milestone E adds PULSE Voice AI on top of the same assistant: voice input and spoken replies use the platform speech service of the browser or device when available, and only the recognized text is sent to the existing message API. PULSE servers accept and store no audio; server STT/TTS remain NOT_CONFIGURED. Milestone F adds TrustGuard AI: advisory security and fraud-intelligence rules on existing records, explainable risk scoring, an admin-only review queue under /admin/trust-guard (flags.review), human review decisions with notes and audit history, and a read-only aggregate summary tool for PULSE AI. TrustGuard never bans accounts, rejects SOS requests, changes inventory or makes clinical decisions automatically. Milestone G adds Predictive Intelligence: deterministic statistical forecasting on existing records for blood demand, inventory depletion, hospital demand, emergency volume and aggregate donor availability. Every route requires analytics.read and facility scope. Forecasts are unvalidated, advisory and never change inventory, requests, donors or users; recorded snapshots reuse the Prediction table. Milestone H adds Document Intelligence: encrypted private document storage (no public URLs), upload validation against malicious files, deterministic classification, provider-independent OCR and summary interfaces (NOT_CONFIGURED by default), pattern-based structured field extraction, explicit owner-consent sharing with users or facilities, version history, retry, deletion with retained audit metadata and access logs. Documents are never logged; OCR text is labelled as possibly inaccurate, summaries are labelled as rule-based or AI-generated with limitations, and no route diagnoses, prescribes or makes clinical decisions.",
     "license": {
       "name": "MIT"
@@ -82,6 +82,14 @@
     {
       "name": "Documents",
       "description": "Private encrypted medical document upload, classification, provider-independent OCR, structured extraction, labelled summaries, consent-based sharing, versions, retry, deletion and access audit logs"
+    },
+    {
+      "name": "Realtime",
+      "description": "Authenticated WebSocket real-time transport: one-time connection tickets, connection status and heartbeat metadata; push provider stays NOT_CONFIGURED"
+    },
+    {
+      "name": "Notifications",
+      "description": "Per-user notification centre: list, unread count, read/unread, preferences, delivery history and push device records (push delivery NOT_CONFIGURED)"
     }
   ],
   "paths": {
@@ -7141,6 +7149,737 @@
           }
         }
       }
+    },
+    "/realtime/ticket": {
+      "post": {
+        "tags": [
+          "Realtime"
+        ],
+        "summary": "Issue a one-time real-time connection ticket",
+        "description": "Requires authentication. Returns a short-lived single-use ticket (default 30 seconds) and the WebSocket path. Rate limited per user (60 per minute). Returns 503 REALTIME_UNAVAILABLE when real-time is disabled.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Realtime ticket",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RealtimeTicketResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/realtime/status": {
+      "get": {
+        "tags": [
+          "Realtime"
+        ],
+        "summary": "Read real-time transport capability status",
+        "description": "Requires authentication. Reports LIVE or UNAVAILABLE transport state, tenant id, Redis fan-out configuration (IN_PROCESS fallback when not configured), heartbeat and stale thresholds. Push provider is always NOT_CONFIGURED.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Realtime status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RealtimeStatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/notifications": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "List own notifications with unread count",
+        "description": "Requires authentication. Returns only the authenticated user notification rows, newest first, with unreadCount and pushProvider status NOT_CONFIGURED. Supports limit (1-50), cursor, unreadOnly and status filters.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "unreadOnly",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "QUEUED",
+                "SENT",
+                "DELIVERED",
+                "FAILED",
+                "READ"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notification list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/notifications/unread-count": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Read own unread notification count",
+        "description": "Requires authentication. Counts own notifications in QUEUED, SENT or DELIVERED state. FAILED notifications are not counted as unread.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Unread count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadCountResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/notifications/preferences": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Read own notification preferences",
+        "description": "Requires authentication. Returns effective preferences (in-app and operational alerts supported) and the push provider status NOT_CONFIGURED.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notification preferences",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferencesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Update own notification preferences",
+        "description": "Requires authentication. Updates in-app and operational-alert toggles. Push, email and SMS preferences can be stored but delivery remains NOT_CONFIGURED; no delivery is simulated.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "minProperties": 1,
+                "properties": {
+                  "inAppEnabled": {
+                    "type": "boolean"
+                  },
+                  "pushEnabled": {
+                    "type": "boolean"
+                  },
+                  "emailEnabled": {
+                    "type": "boolean"
+                  },
+                  "smsEnabled": {
+                    "type": "boolean"
+                  },
+                  "operationalAlerts": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Notification preferences updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferencesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/notifications/devices": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Register a push device record for the current user",
+        "description": "Requires authentication. Stores an encrypted push token for the current user. Push delivery is NOT_CONFIGURED, so registration alone never sends notifications.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "token",
+                  "platform"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 255
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "ANDROID",
+                      "IOS",
+                      "WEB"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Push device stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationDeviceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/notifications/devices/{id}": {
+      "delete": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Unregister own push device record",
+        "description": "Requires authentication and ownership of the device record.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Push device removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationDeviceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/notifications/read-all": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Mark all own deliverable notifications read",
+        "description": "Requires authentication. Marks own QUEUED, SENT and DELIVERED notifications as READ. FAILED notifications are not marked read.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notifications marked read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadCountResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/notifications/{id}": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Read one own notification",
+        "description": "Requires authentication and ownership. Another user notification returns 404.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/notifications/{id}/history": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Read delivery status and attempt history for one notification",
+        "description": "Requires authentication and ownership. Returns delivery state, attempt count, timestamps, push provider status NOT_CONFIGURED and bounded background job attempts.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notification history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationHistoryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/notifications/{id}/read": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Mark one own notification read",
+        "description": "Requires authentication and ownership. FAILED notifications cannot be marked read (409).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notification marked read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/notifications/{id}/unread": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Mark one own notification unread",
+        "description": "Requires authentication and ownership. FAILED notifications cannot be marked unread (409).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notification marked unread",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/admin/jobs": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "List recent background jobs",
+        "description": "Requires users.manage. Read-only view of the latest 50 background jobs (notification delivery, SOS expiry, inventory expiry checks, operational alerts) with status, attempts and last error for operations.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Background jobs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackgroundJobListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -12443,6 +13182,520 @@
           },
           "note": {
             "type": "string"
+          }
+        }
+      },
+      "RealtimeTicketResponse": {
+        "type": "object",
+        "required": [
+          "ticket",
+          "expiresInSeconds",
+          "path",
+          "tenantId",
+          "heartbeatMs"
+        ],
+        "properties": {
+          "ticket": {
+            "type": "string"
+          },
+          "expiresInSeconds": {
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          },
+          "tenantId": {
+            "type": "string"
+          },
+          "heartbeatMs": {
+            "type": "integer"
+          }
+        }
+      },
+      "RealtimeStatusResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "transport",
+          "pushProvider"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "LIVE",
+              "UNAVAILABLE"
+            ]
+          },
+          "transport": {
+            "type": "string",
+            "enum": [
+              "websocket"
+            ]
+          },
+          "tenantId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "redis": {
+            "type": "string"
+          },
+          "heartbeatMs": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "staleAfterSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "pushProvider": {
+            "type": "string",
+            "enum": [
+              "NOT_CONFIGURED"
+            ]
+          }
+        }
+      },
+      "Notification": {
+        "type": "object",
+        "required": [
+          "id",
+          "channel",
+          "type",
+          "title",
+          "body",
+          "status",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "data": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "QUEUED",
+              "SENT",
+              "DELIVERED",
+              "FAILED",
+              "READ"
+            ]
+          },
+          "relatedRequestId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "attemptCount": {
+            "type": "integer"
+          },
+          "lastError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nextAttemptAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "sentAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "deliveredAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "readAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "NotificationResponse": {
+        "type": "object",
+        "required": [
+          "notification"
+        ],
+        "properties": {
+          "notification": {
+            "$ref": "#/components/schemas/Notification"
+          }
+        }
+      },
+      "NotificationListResponse": {
+        "type": "object",
+        "required": [
+          "items",
+          "count",
+          "unreadCount",
+          "nextCursor",
+          "pushProvider"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Notification"
+            }
+          },
+          "count": {
+            "type": "integer"
+          },
+          "unreadCount": {
+            "type": "integer"
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pushProvider": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "NOT_CONFIGURED"
+                ]
+              },
+              "provider": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "UnreadCountResponse": {
+        "type": "object",
+        "properties": {
+          "unreadCount": {
+            "type": "integer"
+          },
+          "updated": {
+            "type": "integer"
+          }
+        }
+      },
+      "NotificationPreferencesResponse": {
+        "type": "object",
+        "required": [
+          "preferences"
+        ],
+        "properties": {
+          "preferences": {
+            "type": "object",
+            "properties": {
+              "inAppEnabled": {
+                "type": "boolean"
+              },
+              "pushEnabled": {
+                "type": "boolean"
+              },
+              "emailEnabled": {
+                "type": "boolean"
+              },
+              "smsEnabled": {
+                "type": "boolean"
+              },
+              "operationalAlerts": {
+                "type": "boolean"
+              },
+              "supported": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "boolean"
+                }
+              },
+              "pushProvider": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string"
+                  },
+                  "provider": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                }
+              },
+              "updatedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      },
+      "NotificationHistoryResponse": {
+        "type": "object",
+        "properties": {
+          "delivery": {
+            "type": "object",
+            "properties": {
+              "channel": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "attemptCount": {
+                "type": "integer"
+              },
+              "lastError": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "queuedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "sentAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "deliveredAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "readAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pushProvider": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "attempts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "attempts": {
+                  "type": "integer"
+                },
+                "maxAttempts": {
+                  "type": "integer"
+                },
+                "lastError": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "runAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "lockedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "notice": {
+            "type": "string"
+          }
+        }
+      },
+      "NotificationDeviceResponse": {
+        "type": "object",
+        "properties": {
+          "device": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "platform": {
+                "type": "string"
+              },
+              "active": {
+                "type": "boolean"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          },
+          "removed": {
+            "type": "boolean"
+          },
+          "pushProvider": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "BackgroundJobListResponse": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "entityId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "QUEUED",
+                    "RUNNING",
+                    "DONE",
+                    "FAILED",
+                    "DEAD_LETTER"
+                  ]
+                },
+                "attempts": {
+                  "type": "integer"
+                },
+                "maxAttempts": {
+                  "type": "integer"
+                },
+                "runAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "lockedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "lastError": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
           }
         }
       },

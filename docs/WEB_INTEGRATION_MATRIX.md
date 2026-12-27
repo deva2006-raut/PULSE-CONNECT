@@ -61,3 +61,11 @@ No endpoints were invented in the web client.
 - Web typecheck/build, lint and API/mobile checks are recorded in the Milestone B completion report.
 - Browser flows actually clicked and verified against the local API: landing, admin login, overview, admin facility verification read, users/roles read, SOS list/detail/timeline/matches, patient login and SOS creation, donor login/overview/profile/availability toggle/matches, verified hospitals list, planned AI screen, hospital facilities console dashboard, bank inventory/network/transfers, account/sessions, sign out, registration with pending result, pending login error, theme toggle, 390 px mobile menu.
 - Build-tested only (not clicked in browser): hospital registration form submit, admin verify/reject and user status/role submit, inventory action submits, transfer transitions, session revoke buttons, donor consent buttons.
+
+## Milestone I — Real-time and notifications
+
+- `RealtimeProvider` (`src/features/realtime/RealtimeContext.tsx`): ticket → WebSocket, ping heartbeat/watchdog, bounded exponential-backoff reconnect with a new ticket, online/offline and visibility handling, stale detection (> 90 s without sync or disconnected).
+- `AppShell.tsx`: live connection indicator (`Live updates connected` / `Connecting` / `Reconnecting… showing last data` / `Offline` / `Live updates unavailable`), stale note, notification bell with unread badge and preview panel, new `Notifications` view.
+- `NotificationsLive.tsx`: inbox with All/Unread filter, unread count, mark read/unread, mark all read, delivery history per notification, preference toggles (in-app + operational alerts), disabled `NOT_CONFIGURED` push/email/SMS rows, explicit not-delivered copy for `FAILED`.
+- Live refresh: `SosLive.tsx` refreshes request list/detail on realtime revision; `OrgLive.tsx` refreshes facility dashboards, inventory, reservations, transfers and network availability on realtime revision.
+- Verified: web build and lint pass (0 errors / 67 warnings). Browser runtime not available.

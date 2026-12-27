@@ -15,6 +15,8 @@ import PredictiveIntelligenceLive from '../features/analytics/PredictiveIntellig
 import DocumentsLive from '../features/documents/DocumentsLive.tsx'
 import AccountLive from '../features/account/AccountLive.tsx'
 import { canViewAdmin, canViewDocuments, canViewDonor, canViewPredictive, type AppView, type Navigate } from './navigation.ts'
+import NotificationsLive from '../features/notifications/NotificationsLive.tsx'
+import { RealtimeProvider, realtimeStatusLabel, useRealtime } from '../features/realtime/RealtimeContext.tsx'
 import './live.css'
 
 function initials(name: string): string {
@@ -24,7 +26,7 @@ function initials(name: string): string {
   return `${parts[0][0] ?? ''}${parts.length > 1 ? (parts[parts.length - 1][0] ?? '') : ''}`.toUpperCase()
 }
 
-export default function AppShell({
+function AppShellInner({
   user,
   view,
   darkMode,
@@ -45,6 +47,9 @@ export default function AppShell({
 }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [noticeOpen, setNoticeOpen] = useState(false)
+  const realtime = useRealtime()
+  const realtimeLabel = realtimeStatusLabel(realtime.status, realtime.stale)
+  const realtimeTone = realtime.status === 'live' && !realtime.stale ? 'live' : realtime.status === 'unavailable' || realtime.status === 'offline' ? 'demo' : 'stale'
 
   const nav = [
     { id: 'overview' as AppView, label: 'Overview', icon: LayoutDashboard },
@@ -55,6 +60,7 @@ export default function AppShell({
     ...(canViewAdmin(user) ? [{ id: 'admin' as AppView, label: 'Admin console', icon: ShieldCheck }] : []),
     ...(canViewPredictive(user) ? [{ id: 'predictive' as AppView, label: 'Predictive intelligence', icon: TrendingUp }] : []),
     ...(canViewDocuments(user) ? [{ id: 'documents' as AppView, label: 'Documents', icon: FileText }] : []),
+    { id: 'notifications' as AppView, label: realtime.unreadCount > 0 ? `Notifications (${realtime.unreadCount})` : 'Notifications', icon: Bell },
     { id: 'assistant' as AppView, label: 'PULSE AI', icon: Bot },
     { id: 'account' as AppView, label: 'Account & sessions', icon: UsersRound },
   ]
@@ -109,33 +115,54 @@ export default function AppShell({
           </button>
           <div className="crumbs">
             Workspace <ArrowRight size={14} /> <strong>{current?.label ?? 'Overview'}</strong>
-            <span className={`data-pill ${view === 'assistant' ? 'demo' : 'live'}`}>
-              {view === 'assistant' ? 'AI · read-only tools' : 'Live API data'}
+            <span
+              className={`data-pill ${view === 'assistant' ? 'demo' : realtimeTone}`}
+              role="status"
+              title={realtime.lastSyncAt ? `Last realtime sync: ${new Date(realtime.lastSyncAt).toLocaleTimeString()}` : 'Realtime connection status'}
+            >
+              {view === 'assistant' ? 'AI · read-only tools' : realtimeLabel}
             </span>
+            {realtime.stale && view !== 'assistant' && (
+              <span className="stale-note">Data may be out of date. Refreshing after reconnect.</span>
+            )}
           </div>
           <div className="top-actions">
             <button className="icon-button" type="button" onClick={() => setDarkMode(!darkMode)} aria-label="Toggle theme">
               {darkMode ? <Sun size={17} /> : <Moon size={17} />}
             </button>
             <button
-              className="icon-button"
+              className="icon-button has-badge"
               type="button"
-              aria-label="Notifications"
+              aria-label={realtime.unreadCount > 0 ? `Notifications, ${realtime.unreadCount} unread` : 'Notifications'}
               aria-expanded={noticeOpen}
               onClick={() => setNoticeOpen(!noticeOpen)}
             >
               <Bell size={18} />
+              {realtime.unreadCount > 0 && <span className="unread-badge">{realtime.unreadCount > 9 ? '9+' : realtime.unreadCount}</span>}
             </button>
             {noticeOpen && (
               <div className="notifications live-notice" role="status">
-                <strong>Notifications</strong>
-                <p>
-                  Notification delivery is not enabled yet. The API stores queued notification records in the database,
-                  but it does not send live messages. Real-time notifications are planned for Milestone F.
-                </p>
-                <button className="outline" type="button" style={{ marginTop: 10 }} onClick={() => setNoticeOpen(false)}>
-                  <X size={13} /> Close
-                </button>
+                <strong>Notifications · {realtime.unreadCount} unread</strong>
+                {realtime.notificationsError && <p>Could not load notifications: {realtime.notificationsError}</p>}
+                {realtime.notifications.slice(0, 4).map(item => (
+                  <div key={item.id} className="notice-preview">
+                    <i style={{ background: item.status === 'READ' ? '#a5afb3' : '#0f9b8e' }} />
+                    <span>
+                      <b>{item.title}</b>
+                      <small>{item.status.replaceAll('_', ' ')} · {new Date(item.createdAt).toLocaleTimeString()}</small>
+                    </span>
+                  </div>
+                ))}
+                {realtime.notifications.length === 0 && <p>No notifications yet.</p>}
+                <p className="notice-small">Push delivery is NOT_CONFIGURED. In-app notifications arrive over the live connection.</p>
+                <div className="live-head-actions" style={{ marginTop: 10 }}>
+                  <button className="outline" type="button" onClick={() => { setNoticeOpen(false); go('notifications') }}>
+                    Open notification centre
+                  </button>
+                  <button className="outline" type="button" onClick={() => setNoticeOpen(false)}>
+                    <X size={13} /> Close
+                  </button>
+                </div>
               </div>
             )}
             <button className="avatar orange" type="button" onClick={() => go('account')} aria-label="Open account and sessions">
@@ -155,10 +182,19 @@ export default function AppShell({
           {view === 'admin' && <AdminConsole user={user} />}
           {view === 'predictive' && <PredictiveIntelligenceLive user={user} />}
           {view === 'documents' && <DocumentsLive user={user} />}
+          {view === 'notifications' && <NotificationsLive onOpenRequest={requestId => onNavigate('requests', { requestId })} />}
           {view === 'assistant' && <AssistantLive user={user} onNavigate={onNavigate} />}
           {view === 'account' && <AccountLive user={user} />}
         </div>
       </main>
     </div>
+  )
+}
+
+export default function AppShell(props: Parameters<typeof AppShellInner>[0]) {
+  return (
+    <RealtimeProvider>
+      <AppShellInner {...props} />
+    </RealtimeProvider>
   )
 }

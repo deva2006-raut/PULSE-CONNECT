@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import { API_BASE_URL, ApiError, apiFetch } from '../../api/client.ts'
+import { useRealtime } from '../realtime/RealtimeContext.tsx'
 import type { SosRequest, UserPublic } from '../../api/client.ts'
 import '../sos/SosLive.css'
 import './OrgLive.css'
@@ -336,6 +337,18 @@ export default function OrgLive({ user }: { user: UserPublic }) {
       setNotice('This account does not manage a blood bank. Register one to start.')
     }
   }
+
+  const realtime = useRealtime()
+  const lastRealtimeRevision = useRef(0)
+
+  useEffect(() => {
+    if (realtime.revision === 0 || realtime.revision === lastRealtimeRevision.current) return
+    lastRealtimeRevision.current = realtime.revision
+    if (busy) return
+    void loadSessionData(user).catch(() => undefined)
+    // Refresh the visible facility/inventory data after an authorized realtime event.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [realtime.revision])
 
   useEffect(() => {
     let active = true

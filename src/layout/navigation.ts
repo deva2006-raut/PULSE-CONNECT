@@ -9,6 +9,7 @@ export type AppView =
   | 'admin'
   | 'predictive'
   | 'documents'
+  | 'notifications'
   | 'assistant'
   | 'account'
 

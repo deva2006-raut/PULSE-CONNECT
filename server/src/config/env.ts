@@ -70,6 +70,21 @@ const envSchema = z.object({
   DOCUMENT_OCR_BASE_URL: optional(z.string().trim().min(1).max(500).optional()),
   DOCUMENT_OCR_API_KEY: optional(z.string().trim().min(1).max(500).optional()),
   DOCUMENT_OCR_TIMEOUT_MS: optional(z.coerce.number().int().min(1000).max(60000).default(15000)),
+  // Milestone I: real-time network. Single-tenant deployment id scopes every channel name.
+  TENANT_ID: optional(z.string().trim().regex(/^[a-z0-9][a-z0-9-]{1,39}$/, 'must be 2-40 lowercase letters, digits or hyphens').default('pulse-connect')),
+  REALTIME_ENABLED: optional(z.enum(['true', 'false']).default('true')).transform(value => value === 'true'),
+  REALTIME_HEARTBEAT_MS: optional(z.coerce.number().int().min(5000).max(120000).default(30000)),
+  REALTIME_TICKET_TTL_SECONDS: optional(z.coerce.number().int().min(5).max(120).default(30)),
+  REALTIME_MAX_CONNECTIONS_PER_USER: optional(z.coerce.number().int().min(1).max(20).default(5)),
+  REALTIME_STALE_AFTER_SECONDS: optional(z.coerce.number().int().min(10).max(3600).default(60)),
+  // Optional Redis pub/sub fan-out. Empty means in-process delivery only.
+  REALTIME_REDIS_CHANNEL: optional(z.string().trim().min(1).max(80).default('pulse:realtime:events')),
+  // Milestone I: background job runner. Bounded retries; dead-letter after max attempts.
+  BACKGROUND_JOBS_ENABLED: optional(z.enum(['true', 'false']).default('true')).transform(value => value === 'true'),
+  BACKGROUND_JOBS_INTERVAL_MS: optional(z.coerce.number().int().min(1000).max(600000).default(15000)),
+  BACKGROUND_JOB_MAX_ATTEMPTS: optional(z.coerce.number().int().min(1).max(10).default(3)),
+  BACKGROUND_JOB_RETRY_BASE_MS: optional(z.coerce.number().int().min(1000).max(3600000).default(30000)),
+  BACKGROUND_JOB_LOCK_TTL_MS: optional(z.coerce.number().int().min(30000).max(3600000).default(300000)),
 })
 
 const parsed = envSchema.safeParse(process.env)

@@ -20,6 +20,10 @@ import { createHospitalsRouter } from './modules/hospitals/router.ts'
 import { createInventoryRouter } from './modules/inventory/router.ts'
 import { createMatchesRouter } from './modules/matches/router.ts'
 import { createNetworkRouter } from './modules/network/router.ts'
+import { createNotificationsRouter } from './modules/notifications/router.ts'
+import { createRealtimeRouter } from './modules/realtime/router.ts'
+import type { RealtimeHub } from './modules/realtime/hub.ts'
+import { getRealtimeHub } from './modules/realtime/publisher.ts'
 import { createRequestsRouter } from './modules/requests/router.ts'
 import { createTransfersRouter } from './modules/transfers/router.ts'
 import { createTrustGuardRouter } from './modules/trustguard/router.ts'
@@ -40,6 +44,8 @@ export interface AppOptions {
   assistantRateLimit?: { windowMs?: number; limit?: number } | false
   // Per-admin TrustGuard scan limit: `false` turns it off, or override window/limit.
   trustGuardRateLimit?: { windowMs?: number; limit?: number } | false
+  // Milestone I: realtime hub used by the ticket endpoint. Omit to use the process hub.
+  realtimeHub?: RealtimeHub | null
 }
 
 export function createApp(options: AppOptions = {}): Express {
@@ -91,6 +97,14 @@ export function createApp(options: AppOptions = {}): Express {
   )
   app.use('/api/v1/analytics', createAnalyticsRouter({ client }))
   app.use('/api/v1/documents', createDocumentsRouter({ client }))
+  app.use('/api/v1/notifications', createNotificationsRouter({ client }))
+  app.use(
+    '/api/v1/realtime',
+    createRealtimeRouter({
+      client,
+      getHub: () => (options.realtimeHub !== undefined ? options.realtimeHub : getRealtimeHub()),
+    }),
+  )
   app.use('/api/v1/requests', createRequestsRouter({ client, rateLimit: options.requestRateLimit }))
   app.use('/api/v1/matches', createMatchesRouter({ client }))
   app.use('/api/v1/donors', createDonorsRouter({ client }))

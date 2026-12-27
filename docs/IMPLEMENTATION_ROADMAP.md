@@ -1,7 +1,7 @@
 # PULSE CONNECT — Implementation Roadmap (Advanced Expansion)
 
-Status: Milestone A planning document, updated after Milestone G (Predictive Intelligence) and Milestone H (Document Intelligence); Milestone I not started  
-Date: 2026-12-26  
+Status: Milestone A planning document, updated after Milestone H (Document Intelligence) and Milestone I (Real-time Healthcare Network); Milestone J not started  
+Date: 2026-12-27  
 Baseline: `development` at `2681a81` (Milestone G)  
 Related: [`MASTER_PRODUCT_VISION.md`](MASTER_PRODUCT_VISION.md), [`ADVANCED_FEATURES_ARCHITECTURE.md`](ADVANCED_FEATURES_ARCHITECTURE.md), [`AI_SYSTEM_ARCHITECTURE.md`](AI_SYSTEM_ARCHITECTURE.md), [`FEATURE_STATUS_MATRIX.md`](FEATURE_STATUS_MATRIX.md), [`DOCUMENT_INTELLIGENCE_ARCHITECTURE.md`](DOCUMENT_INTELLIGENCE_ARCHITECTURE.md), [`PREDICTIVE_INTELLIGENCE_ARCHITECTURE.md`](PREDICTIVE_INTELLIGENCE_ARCHITECTURE.md)
 
@@ -28,6 +28,7 @@ Related: [`MASTER_PRODUCT_VISION.md`](MASTER_PRODUCT_VISION.md), [`ADVANCED_FEAT
 | F | TrustGuard AI (security and fraud intelligence) | **Milestone F implemented on `development` (153 DB-free tests pass, 20 new TrustGuard tests); browser/device/DB runtime blocked; advisory only, human review required, no automatic enforcement** | D, existing records/tables | Modular read-only detection rules, explainable risk scoring, admin review queue with audit history, web/Android admin review UI, read-only permission-gated AI summary; no automatic ban/reject/clinical decision |
 | G | Predictive Intelligence | **Implemented on `development` at `2681a81` (183 DB-free tests); browser/device/DB runtime blocked; forecasts unvalidated and advisory** | D, data from existing tables | Deterministic statistical forecasts, history snapshots, web/Android dashboards, three read-only AI tools |
 | H | Document Intelligence | **Implemented on `development` (214 DB-free tests, 31 new); OCR/AI summary provider NOT_CONFIGURED; browser/device/DB runtime blocked** | existing storage/encryption/auth architecture | Secure encrypted storage, validation, classification and extraction provider interfaces, OCR/summary interfaces, consent sharing, versions, processing history, retry, deletion/retention, web/Android screens with upload, four read-only AI tools |
+| I | Real-time Healthcare Network | **Implemented on `development` (249 DB-free tests, 35 new); browser/device/live PostgreSQL/Redis runtime blocked; push provider NOT_CONFIGURED** | existing API, mobile, notification rows | Authenticated WebSocket transport with scoped channels, live SOS/network events, notification centre, background jobs with retries/dead-letter, web/Android live integration, read-only AI operational status |
 | I | Digital Twin, Resource Router | Planned (not started) | F, D, G/H | Simulation engine, read-only recommendations |
 | J | Community Connect, full testing and security audit | Planned | All | Campaigns, E2E, security audit, pilot checklist |
 
@@ -144,7 +145,7 @@ Work items delivered:
 4. [x] Optional provider adapter (`openai-compatible` only when `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_PROVIDER_API_KEY`/`LLM_API_KEY` are set). Partial config stays `NOT_CONFIGURED`; failures/policy blocks return `DEGRADED` and fixed grounded text.
 5. [x] Additive migration `20261223120000_add_ai_conversations` for `AiConversation` and `AiMessage`.
 6. [x] Endpoints mounted at `/api/v1/assistant`: `GET /status`, `GET/POST /conversations`, `GET/DELETE /conversations/:id`, `POST /conversations/:id/messages`. Regenerate was not required and is not implemented.
-7. [x] Tool registry with 21 read-only tools mapped to existing services (13 at Milestone D; Milestone F added `get_trustguard_summary`; Milestone G added three predictive tools; Milestone H added four document tools incl. `get_document_status`); permission, strict input schema, timeout, ownership/scope via services, output redaction, safe errors and metadata-only audit (`AI_TOOL_CALLED`). No write tools.
+7. [x] Tool registry with 22 read-only tools mapped to existing services (13 at Milestone D; Milestone F added `get_trustguard_summary`; Milestone G added three predictive tools; Milestone H added four document tools incl. `get_document_status`; Milestone I added `get_operational_status`); permission, strict input schema, timeout, ownership/scope via services, output redaction, safe errors and metadata-only audit (`AI_TOOL_CALLED`). No write tools.
 8. [x] Output policy check, emergency guidance, source/as-of footer, provider status label and `synthetic` flag (always false for real replies).
 9. [x] Web chat UI (`src/features/assistant/AssistantLive.tsx`) and Android chat screen (`mobile/src/features/assistant/AssistantScreen.tsx`, route `/app/assistant`, home entry card): conversation list/new/delete, message thread, agent/provider/tool/source badges, loading/error/empty states, starter prompts, role-aware prompts, suggested-action navigation, delete history, offline-safe mobile sends.
 10. [x] Safety and grounding tests (`server/npm run test:unit`, DB-free): **91 tests across safety, conversations store, provider, tools, engine and HTTP router** — permission matrix, cross-user isolation, tool-only facts, refusal list, clinical safety, injection, redaction, tool timeout, provider errors, rate limit, write refusal, audit-without-content, multilingual, exact operational questions and store ordering. Synthetic fixtures only.
@@ -282,7 +283,7 @@ Delivered:
 5. [x] Explicit owner-consent sharing to a user or facility with bounded expiry and immediate revocation; staff access requires `documents.read` + active consent + active staff link; admin also needs consent; unauthorized access returns 404 and is logged.
 6. [x] Separate status, extraction and summary endpoints; version history and web version upload; processing status and per-version processing history; metadata-only access log; audit trail; deletion of encrypted bytes with metadata retained and 410 on expired retention.
 7. [x] Web screen `src/features/documents/DocumentsLive.tsx` (filters, readable structured fields, processing history, version upload, sharing/consent, error/retry states) and Android screen `/app/documents` (secure upload with `expo-document-picker`, offline banner, category filter, processing history, sharing/consent).
-8. [x] Four read-only PULSE AI tools (21 total): `get_my_documents`, `get_shared_documents`, `get_document_summary`, `get_document_status`; explains extracted fields, summaries, processing status and missing/uncertain fields; no raw OCR text; write intents blocked.
+8. [x] Four read-only PULSE AI tools (21 total at Milestone H; 22 after Milestone I adds `get_operational_status`): `get_my_documents`, `get_shared_documents`, `get_document_summary`, `get_document_status`; explains extracted fields, summaries, processing status and missing/uncertain fields; no raw OCR text; write intents blocked.
 9. [x] OpenAPI v0.9.0, `docs/DOCUMENT_INTELLIGENCE_ARCHITECTURE.md`, `docs/DOCUMENT_SECURITY_AND_PRIVACY.md`, `docs/OCR_PROVIDER_MATRIX.md`, README, feature matrix, API, AI matrix/safety and env example updated.
 10. [ ] Runtime verification against PostgreSQL, browser, Android device and a real OCR provider — **blocked by environment** (no PostgreSQL/Docker, no Android SDK/device, no OCR provider/credentials). Optional anti-malware scanner not integrated.
 
@@ -334,3 +335,24 @@ A milestone is complete only when:
 6. Unresolved dependencies and limitations are stated plainly.
 7. Backward compatibility is verified with existing tests.
 8. Commit message and report follow the 11-point format; `main` is untouched.
+
+
+## 11c. Milestone I — Real-time Healthcare Network
+
+Status: **Implemented on `development` (249 DB-free tests across 17 files, 35 new realtime/notification/job tests); browser, Android-device, live PostgreSQL and Redis runtime checks blocked by environment; push provider NOT_CONFIGURED by design.**
+
+Delivered:
+
+1. [x] Additive Prisma migration `20261227120000_add_realtime_notifications_jobs`: `NotificationPreference` and `BackgroundJob` (unique `dedupeKey`, bounded payload/result, retry and lock fields).
+2. [x] Authenticated realtime transport on the existing HTTP server (`ws`, path `/api/v1/realtime/ws`): one-time 30 s tickets from `POST /api/v1/realtime/ticket`, ticket consumed before database principal reload (ACTIVE status, current roles/permissions, active staff links), per-user connection cap, heartbeat ping/pong, staleness metadata, closed inbound protocol (`ping`/`ack` only; 3 invalid frames → close 1008), optional Redis pub/sub fan-out (`REDIS_URL`) with in-process fallback, status endpoint and kill switch.
+3. [x] Tenant/facility/user-scoped channels (`t:<TENANT_ID>:user|hospital|blood_bank|admin`) with strict event schemas; no patient/donor personal or clinical data in events; duplicate event-id protection; spoofing/invalid input rejected.
+4. [x] Live SOS events from the request service: creation, status changes, donor responses, hospital acknowledgement, escalation, cancellation and fulfilment; only authorized recipients; no dispatch claims.
+5. [x] Network events: inventory changes and reservation updates (bank channel), transfers (party + admin channels), facility verification changes, operational alerts; existing RBAC and facility isolation preserved.
+6. [x] Notification centre APIs under `/api/v1/notifications`: list with unread count, unread-count, read/unread, read-all, preferences (GET/PUT), encrypted push-device records, delivery history, sanitized output. Push/email/SMS provider stays `NOT_CONFIGURED`; such notifications become `FAILED` and never claim delivery.
+7. [x] Background job queue/workers/runner: `notification.deliver`, `sos.expire`, `inventory.expiry_check`, `operational.alerts`; idempotent dedupe keys, bounded retries with exponential backoff, dead-letter for non-retryable/exhausted jobs, stale `RUNNING` recovery, no irreversible automatic actions; read-only `GET /api/v1/admin/jobs`.
+8. [x] Web: `RealtimeProvider` (ticket, WebSocket, heartbeat watchdog, backoff reconnect, online/visibility handling, stale detection), top-bar live/reconnecting/offline/unavailable indicator, stale note, notification bell with unread badge and preview, Notifications view (inbox, filters, mark read/unread, read-all, history, preferences), live SOS list/detail refresh and facility/inventory refresh on authorized events.
+9. [x] Android: `RealtimeProvider` with AppState background pause/resume and NetInfo offline handling, connection pill and stale banner, notification bell with unread badge, `/app/notifications` screen (inbox, filters, read/unread, read-all, history, preferences), live SOS list/detail and donor invitation refresh, updated notification boundary copy.
+10. [x] PULSE AI: 22nd read-only `get_operational_status` tool reporting realtime, notification and job status with `LIVE`/`CACHED`/`STALE`/`UNAVAILABLE`; no writes or emergency actions.
+11. [x] Docs: `REALTIME_NETWORK_ARCHITECTURE.md`, `NOTIFICATION_DELIVERY_MATRIX.md`, `BACKGROUND_JOB_OPERATIONS.md`; README, roadmap, feature matrix, API, OpenAPI v0.10.0 (122 paths), AI and security docs updated.
+12. [x] Tests: `realtime.hub.test.ts` (16), `notifications.api.test.ts` (10), `jobs.queue.test.ts` (9) cover unauthorized connections, ticket reuse/TTL, cross-user/facility/tenant isolation, event spoofing, duplicate events, reconnection safety, notification privacy, retry/idempotency/dead-letter and safe payloads.
+13. [x] Verification: server typecheck/build and 249 unit tests pass; web build and lint pass (0 errors); mobile typecheck, Expo Doctor (20/20) and Android export pass. Full PostgreSQL integration suite still stops at test database setup (no PostgreSQL). Redis fan-out, browser WebSocket sessions and Android device runtime were not executed (not available). Milestone J not started.

@@ -7,6 +7,7 @@ import { ApiError, apiFetch } from '../../api/client'
 import type { RequestMatchSummary, SosRequest, TimelineEntry } from '../../api/types'
 import { useAuth } from '../../auth/AuthContext'
 import { useApi } from '../../hooks/useApi'
+import { useRealtime } from '../../realtime/RealtimeContext'
 import { useTheme } from '../../theme/ThemeProvider'
 import { AppText } from '../../components/ui/AppText'
 import { Banner, EmptyState, ErrorState, LoadingState, SafetyNote, StatusBadge, SyntheticBadge } from '../../components/ui/States'
@@ -105,7 +106,8 @@ export default function RequestDetailScreen() {
   const { user, hasPermission } = useAuth()
   const { theme } = useTheme()
   const c = theme.colors
-  const requestApi = useApi(() => apiFetch<{ request: SosRequest }>(`/requests/${id}`), [id], Boolean(id))
+  const realtime = useRealtime()
+  const requestApi = useApi(() => apiFetch<{ request: SosRequest }>(`/requests/${id}`), [id, realtime.revision], Boolean(id))
   const request = requestApi.data?.request ?? null
 
   const [confirmConfig, setConfirmConfig] = useState<ConfirmConfig | null>(null)

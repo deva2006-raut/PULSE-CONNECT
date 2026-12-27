@@ -17,7 +17,7 @@ Milestone H adds secure, private medical document handling to the existing Node/
 - Version history, processing status and history, access log, audit entries, retry handling and deletion/retention rules.
 - Web workspace (`DocumentsLive.tsx`) with filters, upload, version upload, detail, structured fields, processing history, sharing and consent controls.
 - Android screen (`mobile/src/features/documents/DocumentsScreen.tsx` at `/app/documents`) with system document picker upload, offline banner, category filter, detail, processing history, structured fields, sharing and consent controls.
-- Read-only PULSE AI document tools (four tools, 21 total): list own, list shared, explain/summarize an authorized document, and explain processing status. No raw OCR text goes to the AI engine.
+- Read-only PULSE AI document tools (four tools; 21 total at Milestone H, 22 after Milestone I added `get_operational_status`): list own, list shared, explain/summarize an authorized document, and explain processing status. No raw OCR text goes to the AI engine.
 
 No document diagnoses, prescribes or makes clinical decisions. No real patient documents were created for tests; fixtures are synthetic.
 
@@ -126,7 +126,7 @@ All routes require authentication and are mounted at `/api/v1/documents`:
 
 ## 9. PULSE AI integration (read-only)
 
-Four read-only tools were added (21 total):
+Four read-only tools were added (21 total at Milestone H; 22 after Milestone I):
 
 | Tool | Required permission | Output |
 | --- | --- | --- |

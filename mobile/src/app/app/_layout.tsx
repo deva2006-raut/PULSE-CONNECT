@@ -19,9 +19,11 @@ import { AppText } from '../../components/ui/AppText'
 import { Banner, LivePill } from '../../components/ui/States'
 import { IconButton } from '../../components/ui/Screen'
 import { initials } from '../../utils/format'
+import { RealtimeProvider, realtimeLabel, useRealtime } from '../../realtime/RealtimeContext'
 
-export default function AppLayout() {
+function AppLayoutInner() {
   const { user, loading, workspace, workspaces, setWorkspace } = useAuth()
+  const realtime = useRealtime()
   const { theme, resolvedMode, toggleTheme } = useTheme()
   const router = useRouter()
   const pathname = usePathname()
@@ -71,7 +73,7 @@ export default function AppLayout() {
   const tabs = getWorkspaceTabs(workspace)
   const meta = WORKSPACE_META[workspace]
   const activeTab = tabs.find(tab => isTabActive(pathname, tab.href))
-  const screenTitle = activeTab?.label ?? (pathname.includes('/request/') ? 'Request details' : pathname.includes('/assistant') ? 'PULSE AI' : 'PULSE CONNECT')
+  const screenTitle = activeTab?.label ?? (pathname.includes('/request/') ? 'Request details' : pathname.includes('/notifications') ? 'Notifications' : pathname.includes('/assistant') ? 'PULSE AI' : 'PULSE CONNECT')
   const userInitials = initials(user.fullName)
 
   const go = (tab: TabDefinition) => {
@@ -116,6 +118,66 @@ export default function AppLayout() {
       </AppText>
     </Pressable>
   )
+
+  const liveLabel = realtimeLabel(realtime.status, realtime.stale)
+  const bell = (
+    <Pressable
+      onPress={() => router.push('/app/notifications' as never)}
+      accessibilityRole="button"
+      accessibilityLabel={realtime.unreadCount > 0 ? `Notifications, ${realtime.unreadCount} unread` : 'Notifications'}
+      hitSlop={6}
+      style={{
+        width: 38,
+        height: 38,
+        borderRadius: 12,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: c.surfaceMuted,
+        borderWidth: 1,
+        borderColor: c.border,
+      }}
+    >
+      <Ionicons name="notifications-outline" size={18} color={c.textSecondary} />
+      {realtime.unreadCount > 0 ? (
+        <View
+          style={{
+            position: 'absolute',
+            top: 3,
+            right: 2,
+            minWidth: 15,
+            height: 15,
+            paddingHorizontal: 3,
+            borderRadius: 8,
+            backgroundColor: c.critical,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <AppText variant="caption" style={{ color: '#FFFFFF', fontSize: 9, lineHeight: 12, fontFamily: 'DMSans_700Bold' }}>
+            {realtime.unreadCount > 9 ? '9+' : String(realtime.unreadCount)}
+          </AppText>
+        </View>
+      ) : null}
+    </Pressable>
+  )
+  const liveNotice =
+    realtime.stale && connected ? (
+      <Banner
+        tone="warning"
+        title={
+          realtime.status === 'paused'
+            ? 'Live updates paused'
+            : realtime.status === 'unavailable'
+              ? 'Live updates unavailable'
+              : 'Reconnecting live updates'
+        }
+        onRetry={() => void realtime.refreshNotifications()}
+      >
+        {realtime.status === 'unavailable'
+          ? 'The realtime service is not available. Showing last loaded data, which may be out of date.'
+          : 'Showing last loaded data, which may be out of date. The app reconnects automatically when the connection returns.'}
+      </Banner>
+    ) : null
 
   if (isWide) {
     return (
@@ -225,7 +287,8 @@ export default function AppLayout() {
               {screenTitle}
             </AppText>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <LivePill />
+              <LivePill labelText={liveLabel} />
+              {bell}
               <IconButton
                 icon={resolvedMode === 'dark' ? 'sunny-outline' : 'moon-outline'}
                 label={resolvedMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
@@ -241,6 +304,7 @@ export default function AppLayout() {
               </Banner>
             </View>
           ) : null}
+          {liveNotice ? <View style={{ paddingHorizontal: 28, paddingTop: 10 }}>{liveNotice}</View> : null}
           <Animated.View style={{ flex: 1, opacity: fade }}>
             <Slot />
           </Animated.View>
@@ -255,7 +319,8 @@ export default function AppLayout() {
         <View style={{ height: 54, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           {brand}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-            {width >= 390 ? <LivePill /> : null}
+            {width >= 390 ? <LivePill labelText={liveLabel} /> : null}
+            {bell}
             <IconButton
               icon={resolvedMode === 'dark' ? 'sunny-outline' : 'moon-outline'}
               label={resolvedMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
@@ -272,6 +337,7 @@ export default function AppLayout() {
           </Banner>
         </View>
       ) : null}
+      {liveNotice ? <View style={{ paddingHorizontal: 14, paddingTop: 10 }}>{liveNotice}</View> : null}
       <Animated.View style={{ flex: 1, opacity: fade }}>
         <Slot />
       </Animated.View>
@@ -344,6 +410,14 @@ export default function AppLayout() {
         })}
       </View>
     </View>
+  )
+}
+
+export default function AppLayout() {
+  return (
+    <RealtimeProvider>
+      <AppLayoutInner />
+    </RealtimeProvider>
   )
 }
 

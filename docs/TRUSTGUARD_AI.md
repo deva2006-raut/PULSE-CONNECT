@@ -141,7 +141,7 @@ Both UIs are **build/typecheck-verified only**. No browser click-through or Andr
 
 ## 9. PULSE AI integration (read-only and permission-gated)
 
-- New tool `get_trustguard_summary` in the closed registry (**14 read-only tools at Milestone F**; 21 after Milestone H) and in the admin agent's allowlist (code F).
+- New tool `get_trustguard_summary` in the closed registry (**14 read-only tools at Milestone F**; 21 after Milestone H; 22 after Milestone I) and in the admin agent's allowlist (code F).
 - Required permission: `flags.review`. The tool returns only aggregate counts: `totalFlags`, `activeFlags`, `byStatus`, `bySeverity`, `activeByRule`, `advisoryOnly`, `automaticAction: 'NONE'`, `enforcement: 'HUMAN_APPROVAL_REQUIRED'`, `note`, `dataScope`, `generatedAt`.
 - It returns **no** account/request/donor/patient identifiers, no evidence, no reasons, no review notes and no audit history. It uses `trustFlag.count` queries only and performs no writes.
 - Routing: TrustGuard/fraud/suspicious-account/flagged-user phrasing routes to the admin agent with `get_trustguard_summary` when the actor has `flags.review`; otherwise the deterministic reply reports a permission gap and executes no tool.

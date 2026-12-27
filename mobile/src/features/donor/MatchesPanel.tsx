@@ -6,6 +6,7 @@ import * as Haptics from 'expo-haptics'
 import { apiFetch } from '../../api/client'
 import type { DonorMatchItem } from '../../api/types'
 import { useApi } from '../../hooks/useApi'
+import { useRealtime } from '../../realtime/RealtimeContext'
 import { useTheme } from '../../theme/ThemeProvider'
 import { AppText } from '../../components/ui/AppText'
 import { Banner, EmptyState, ErrorState, LoadingState, StatusBadge, SyntheticBadge } from '../../components/ui/States'
@@ -27,7 +28,8 @@ export default function MatchesPanel({ maxItems, title = 'Incoming emergency req
   const { theme } = useTheme()
   const c = theme.colors
   const router = useRouter()
-  const matchesApi = useApi(() => apiFetch<{ items: DonorMatchItem[] }>('/matches'), [])
+  const realtime = useRealtime()
+  const matchesApi = useApi(() => apiFetch<{ items: DonorMatchItem[] }>('/matches'), [realtime.revision])
   const [busyId, setBusyId] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const [actionError, setActionError] = useState('')

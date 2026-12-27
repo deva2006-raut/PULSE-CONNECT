@@ -84,7 +84,7 @@ export const openApiDocument = {
   openapi: '3.1.0',
   info: {
     title: 'PULSE CONNECT API',
-    version: '0.9.0',
+    version: '0.10.0',
     description:
       'Backend API for the PULSE CONNECT healthcare emergency and blood resource platform. ' +
       'Phase 2 adds health, readiness and documentation endpoints. ' +
@@ -136,6 +136,8 @@ export const openApiDocument = {
     { name: 'TrustGuard', description: 'Admin-only TrustGuard advisory security flags, explainable risk scoring, human review workflow and audit history' },
     { name: 'Analytics', description: 'Facility-scoped Predictive Intelligence forecasts, explanations, recorded history and unvalidated advisory signals' },
     { name: 'Documents', description: 'Private encrypted medical document upload, classification, provider-independent OCR, structured extraction, labelled summaries, consent-based sharing, versions, retry, deletion and access audit logs' },
+    { name: 'Realtime', description: 'Authenticated WebSocket real-time transport: one-time connection tickets, connection status and heartbeat metadata; push provider stays NOT_CONFIGURED' },
+    { name: 'Notifications', description: 'Per-user notification centre: list, unread count, read/unread, preferences, delivery history and push device records (push delivery NOT_CONFIGURED)' },
   ],
   paths: {
     '/health': {
@@ -1659,6 +1661,149 @@ export const openApiDocument = {
         responses: { '200': ok('Document access log', '#/components/schemas/DocumentAccessLogResponse'), ...orgErrors },
       },
     },
+    '/realtime/ticket': {
+      post: {
+        tags: ['Realtime'],
+        summary: 'Issue a one-time real-time connection ticket',
+        description: 'Requires authentication. Returns a short-lived single-use ticket (default 30 seconds) and the WebSocket path. Rate limited per user (60 per minute). Returns 503 REALTIME_UNAVAILABLE when real-time is disabled.',
+        security: bearerAuth,
+        responses: { '200': ok('Realtime ticket', '#/components/schemas/RealtimeTicketResponse'), ...orgErrors },
+      },
+    },
+    '/realtime/status': {
+      get: {
+        tags: ['Realtime'],
+        summary: 'Read real-time transport capability status',
+        description: 'Requires authentication. Reports LIVE or UNAVAILABLE transport state, tenant id, Redis fan-out configuration (IN_PROCESS fallback when not configured), heartbeat and stale thresholds. Push provider is always NOT_CONFIGURED.',
+        security: bearerAuth,
+        responses: { '200': ok('Realtime status', '#/components/schemas/RealtimeStatusResponse'), ...orgErrors },
+      },
+    },
+    '/notifications': {
+      get: {
+        tags: ['Notifications'],
+        summary: 'List own notifications with unread count',
+        description: 'Requires authentication. Returns only the authenticated user notification rows, newest first, with unreadCount and pushProvider status NOT_CONFIGURED. Supports limit (1-50), cursor, unreadOnly and status filters.',
+        security: bearerAuth,
+        parameters: [
+          { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50, default: 20 } },
+          { name: 'cursor', in: 'query', schema: { type: 'string', format: 'uuid' } },
+          { name: 'unreadOnly', in: 'query', schema: { type: 'string', enum: ['true', 'false'] } },
+          { name: 'status', in: 'query', schema: { type: 'string', enum: ['QUEUED', 'SENT', 'DELIVERED', 'FAILED', 'READ'] } },
+        ],
+        responses: { '200': ok('Notification list', '#/components/schemas/NotificationListResponse'), ...orgErrors },
+      },
+    },
+    '/notifications/unread-count': {
+      get: {
+        tags: ['Notifications'],
+        summary: 'Read own unread notification count',
+        description: 'Requires authentication. Counts own notifications in QUEUED, SENT or DELIVERED state. FAILED notifications are not counted as unread.',
+        security: bearerAuth,
+        responses: { '200': ok('Unread count', '#/components/schemas/UnreadCountResponse'), ...orgErrors },
+      },
+    },
+    '/notifications/preferences': {
+      get: {
+        tags: ['Notifications'],
+        summary: 'Read own notification preferences',
+        description: 'Requires authentication. Returns effective preferences (in-app and operational alerts supported) and the push provider status NOT_CONFIGURED.',
+        security: bearerAuth,
+        responses: { '200': ok('Notification preferences', '#/components/schemas/NotificationPreferencesResponse'), ...orgErrors },
+      },
+      put: {
+        tags: ['Notifications'],
+        summary: 'Update own notification preferences',
+        description: 'Requires authentication. Updates in-app and operational-alert toggles. Push, email and SMS preferences can be stored but delivery remains NOT_CONFIGURED; no delivery is simulated.',
+        security: bearerAuth,
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { type: 'object', additionalProperties: false, minProperties: 1, properties: { inAppEnabled: { type: 'boolean' }, pushEnabled: { type: 'boolean' }, emailEnabled: { type: 'boolean' }, smsEnabled: { type: 'boolean' }, operationalAlerts: { type: 'boolean' } } } } },
+        },
+        responses: { '200': ok('Notification preferences updated', '#/components/schemas/NotificationPreferencesResponse'), ...orgErrors },
+      },
+    },
+    '/notifications/devices': {
+      post: {
+        tags: ['Notifications'],
+        summary: 'Register a push device record for the current user',
+        description: 'Requires authentication. Stores an encrypted push token for the current user. Push delivery is NOT_CONFIGURED, so registration alone never sends notifications.',
+        security: bearerAuth,
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { type: 'object', additionalProperties: false, required: ['token', 'platform'], properties: { token: { type: 'string', minLength: 16, maxLength: 255 }, platform: { type: 'string', enum: ['ANDROID', 'IOS', 'WEB'] } } } } },
+        },
+        responses: { '201': ok('Push device stored', '#/components/schemas/NotificationDeviceResponse'), ...orgErrors },
+      },
+    },
+    '/notifications/devices/{id}': {
+      delete: {
+        tags: ['Notifications'],
+        summary: 'Unregister own push device record',
+        description: 'Requires authentication and ownership of the device record.',
+        security: bearerAuth,
+        parameters: [pathId],
+        responses: { '200': ok('Push device removed', '#/components/schemas/NotificationDeviceResponse'), ...orgErrors },
+      },
+    },
+    '/notifications/read-all': {
+      post: {
+        tags: ['Notifications'],
+        summary: 'Mark all own deliverable notifications read',
+        description: 'Requires authentication. Marks own QUEUED, SENT and DELIVERED notifications as READ. FAILED notifications are not marked read.',
+        security: bearerAuth,
+        responses: { '200': ok('Notifications marked read', '#/components/schemas/UnreadCountResponse'), ...orgErrors },
+      },
+    },
+    '/notifications/{id}': {
+      get: {
+        tags: ['Notifications'],
+        summary: 'Read one own notification',
+        description: 'Requires authentication and ownership. Another user notification returns 404.',
+        security: bearerAuth,
+        parameters: [pathId],
+        responses: { '200': ok('Notification', '#/components/schemas/NotificationResponse'), ...orgErrors },
+      },
+    },
+    '/notifications/{id}/history': {
+      get: {
+        tags: ['Notifications'],
+        summary: 'Read delivery status and attempt history for one notification',
+        description: 'Requires authentication and ownership. Returns delivery state, attempt count, timestamps, push provider status NOT_CONFIGURED and bounded background job attempts.',
+        security: bearerAuth,
+        parameters: [pathId],
+        responses: { '200': ok('Notification history', '#/components/schemas/NotificationHistoryResponse'), ...orgErrors },
+      },
+    },
+    '/notifications/{id}/read': {
+      post: {
+        tags: ['Notifications'],
+        summary: 'Mark one own notification read',
+        description: 'Requires authentication and ownership. FAILED notifications cannot be marked read (409).',
+        security: bearerAuth,
+        parameters: [pathId],
+        responses: { '200': ok('Notification marked read', '#/components/schemas/NotificationResponse'), ...orgErrors },
+      },
+    },
+    '/notifications/{id}/unread': {
+      post: {
+        tags: ['Notifications'],
+        summary: 'Mark one own notification unread',
+        description: 'Requires authentication and ownership. FAILED notifications cannot be marked unread (409).',
+        security: bearerAuth,
+        parameters: [pathId],
+        responses: { '200': ok('Notification marked unread', '#/components/schemas/NotificationResponse'), ...orgErrors },
+      },
+    },
+    '/admin/jobs': {
+      get: {
+        tags: ['Admin'],
+        summary: 'List recent background jobs',
+        description: 'Requires users.manage. Read-only view of the latest 50 background jobs (notification delivery, SOS expiry, inventory expiry checks, operational alerts) with status, attempts and last error for operations.',
+        security: bearerAuth,
+        responses: { '200': ok('Background jobs', '#/components/schemas/BackgroundJobListResponse'), ...orgErrors },
+      },
+    },
   },
   components: {
     securitySchemes: {
@@ -2701,6 +2846,16 @@ export const openApiDocument = {
       DocumentDeleteResponse: { type: 'object', required: ['deleted', 'documentId', 'deletedAt', 'versionsRemoved', 'sharesRevoked', 'metadataRetained'], properties: { deleted: { type: 'boolean', const: true }, documentId: { type: 'string', format: 'uuid' }, deletedAt: { type: 'string', format: 'date-time' }, versionsRemoved: { type: 'integer' }, sharesRevoked: { type: 'integer' }, metadataRetained: { type: 'boolean', const: true }, retentionRule: { type: 'string' } } },
       DocumentAccessLogEntry: { type: 'object', required: ['id', 'action', 'outcome', 'createdAt'], properties: { id: { type: 'string', format: 'uuid' }, action: { type: 'string' }, outcome: { type: 'string', enum: ['ALLOWED', 'DENIED'] }, actorId: { type: ['string', 'null'] }, actorRole: { type: ['string', 'null'] }, metadata: { type: ['object', 'null'], additionalProperties: true }, createdAt: { type: 'string', format: 'date-time' } } },
       DocumentAccessLogResponse: { type: 'object', required: ['documentId', 'items', 'note'], properties: { documentId: { type: 'string', format: 'uuid' }, items: { type: 'array', items: { $ref: '#/components/schemas/DocumentAccessLogEntry' } }, note: { type: 'string' } } },
+      RealtimeTicketResponse: { type: 'object', required: ['ticket', 'expiresInSeconds', 'path', 'tenantId', 'heartbeatMs'], properties: { ticket: { type: 'string' }, expiresInSeconds: { type: 'integer' }, path: { type: 'string' }, tenantId: { type: 'string' }, heartbeatMs: { type: 'integer' } } },
+      RealtimeStatusResponse: { type: 'object', required: ['status', 'transport', 'pushProvider'], properties: { status: { type: 'string', enum: ['LIVE', 'UNAVAILABLE'] }, transport: { type: 'string', enum: ['websocket'] }, tenantId: { type: ['string', 'null'] }, redis: { type: 'string' }, heartbeatMs: { type: ['integer', 'null'] }, staleAfterSeconds: { type: ['integer', 'null'] }, pushProvider: { type: 'string', enum: ['NOT_CONFIGURED'] } } },
+      Notification: { type: 'object', required: ['id', 'channel', 'type', 'title', 'body', 'status', 'createdAt'], properties: { id: { type: 'string', format: 'uuid' }, channel: { type: 'string' }, type: { type: 'string' }, title: { type: 'string' }, body: { type: 'string' }, data: { type: ['object', 'null'], additionalProperties: true }, status: { type: 'string', enum: ['QUEUED', 'SENT', 'DELIVERED', 'FAILED', 'READ'] }, relatedRequestId: { type: ['string', 'null'] }, attemptCount: { type: 'integer' }, lastError: { type: ['string', 'null'] }, nextAttemptAt: { type: ['string', 'null'], format: 'date-time' }, sentAt: { type: ['string', 'null'], format: 'date-time' }, deliveredAt: { type: ['string', 'null'], format: 'date-time' }, readAt: { type: ['string', 'null'], format: 'date-time' }, createdAt: { type: 'string', format: 'date-time' }, updatedAt: { type: 'string', format: 'date-time' } } },
+      NotificationResponse: { type: 'object', required: ['notification'], properties: { notification: { $ref: '#/components/schemas/Notification' } } },
+      NotificationListResponse: { type: 'object', required: ['items', 'count', 'unreadCount', 'nextCursor', 'pushProvider'], properties: { items: { type: 'array', items: { $ref: '#/components/schemas/Notification' } }, count: { type: 'integer' }, unreadCount: { type: 'integer' }, nextCursor: { type: ['string', 'null'] }, pushProvider: { type: 'object', properties: { status: { type: 'string', enum: ['NOT_CONFIGURED'] }, provider: { type: 'string' }, message: { type: 'string' } } } } },
+      UnreadCountResponse: { type: 'object', properties: { unreadCount: { type: 'integer' }, updated: { type: 'integer' } } },
+      NotificationPreferencesResponse: { type: 'object', required: ['preferences'], properties: { preferences: { type: 'object', properties: { inAppEnabled: { type: 'boolean' }, pushEnabled: { type: 'boolean' }, emailEnabled: { type: 'boolean' }, smsEnabled: { type: 'boolean' }, operationalAlerts: { type: 'boolean' }, supported: { type: 'object', additionalProperties: { type: 'boolean' } }, pushProvider: { type: 'object', properties: { status: { type: 'string' }, provider: { type: 'string' }, message: { type: 'string' } } }, updatedAt: { type: ['string', 'null'], format: 'date-time' } } } } },
+      NotificationHistoryResponse: { type: 'object', properties: { delivery: { type: 'object', properties: { channel: { type: 'string' }, status: { type: 'string' }, attemptCount: { type: 'integer' }, lastError: { type: ['string', 'null'] }, queuedAt: { type: 'string', format: 'date-time' }, sentAt: { type: ['string', 'null'] }, deliveredAt: { type: ['string', 'null'] }, readAt: { type: ['string', 'null'] }, pushProvider: { type: 'object', properties: { status: { type: 'string' }, message: { type: 'string' } } } } }, attempts: { type: 'array', items: { type: 'object', properties: { id: { type: 'string', format: 'uuid' }, status: { type: 'string' }, attempts: { type: 'integer' }, maxAttempts: { type: 'integer' }, lastError: { type: ['string', 'null'] }, runAt: { type: 'string', format: 'date-time' }, lockedAt: { type: ['string', 'null'], format: 'date-time' }, createdAt: { type: 'string', format: 'date-time' }, updatedAt: { type: 'string', format: 'date-time' } } } }, notice: { type: 'string' } } },
+      NotificationDeviceResponse: { type: 'object', properties: { device: { type: 'object', properties: { id: { type: 'string', format: 'uuid' }, platform: { type: 'string' }, active: { type: 'boolean' }, createdAt: { type: 'string', format: 'date-time' } } }, removed: { type: 'boolean' }, pushProvider: { type: 'object', properties: { status: { type: 'string' }, message: { type: 'string' } } } } },
+      BackgroundJobListResponse: { type: 'object', required: ['items'], properties: { items: { type: 'array', items: { type: 'object', properties: { id: { type: 'string', format: 'uuid' }, type: { type: 'string' }, entityId: { type: ['string', 'null'] }, status: { type: 'string', enum: ['QUEUED', 'RUNNING', 'DONE', 'FAILED', 'DEAD_LETTER'] }, attempts: { type: 'integer' }, maxAttempts: { type: 'integer' }, runAt: { type: 'string', format: 'date-time' }, lockedAt: { type: ['string', 'null'], format: 'date-time' }, lastError: { type: ['string', 'null'] }, createdAt: { type: 'string', format: 'date-time' }, updatedAt: { type: 'string', format: 'date-time' } } } } } },
       ErrorResponse: {
         type: 'object',
         required: ['error'],
