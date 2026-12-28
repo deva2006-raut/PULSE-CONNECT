@@ -1,6 +1,6 @@
 # PULSE CONNECT — Implementation Roadmap (Advanced Expansion)
 
-Status: Milestone A planning document, updated after Milestone H (Document Intelligence) and Milestone I (Real-time Healthcare Network); Milestone J not started  
+Status: Milestone A planning document, updated after Milestone H (Document Intelligence), Milestone I (Real-time Healthcare Network) and Milestone J (Digital Twin, Resource Router, Community Campaigns and Healthcare Command Center; documentation recovered from the archived local commit against the authoritative remote implementation)
 Date: 2026-12-27  
 Baseline: `development` at `2681a81` (Milestone G)  
 Related: [`MASTER_PRODUCT_VISION.md`](MASTER_PRODUCT_VISION.md), [`ADVANCED_FEATURES_ARCHITECTURE.md`](ADVANCED_FEATURES_ARCHITECTURE.md), [`AI_SYSTEM_ARCHITECTURE.md`](AI_SYSTEM_ARCHITECTURE.md), [`FEATURE_STATUS_MATRIX.md`](FEATURE_STATUS_MATRIX.md), [`DOCUMENT_INTELLIGENCE_ARCHITECTURE.md`](DOCUMENT_INTELLIGENCE_ARCHITECTURE.md), [`PREDICTIVE_INTELLIGENCE_ARCHITECTURE.md`](PREDICTIVE_INTELLIGENCE_ARCHITECTURE.md)
@@ -29,8 +29,8 @@ Related: [`MASTER_PRODUCT_VISION.md`](MASTER_PRODUCT_VISION.md), [`ADVANCED_FEAT
 | G | Predictive Intelligence | **Implemented on `development` at `2681a81` (183 DB-free tests); browser/device/DB runtime blocked; forecasts unvalidated and advisory** | D, data from existing tables | Deterministic statistical forecasts, history snapshots, web/Android dashboards, three read-only AI tools |
 | H | Document Intelligence | **Implemented on `development` (214 DB-free tests, 31 new); OCR/AI summary provider NOT_CONFIGURED; browser/device/DB runtime blocked** | existing storage/encryption/auth architecture | Secure encrypted storage, validation, classification and extraction provider interfaces, OCR/summary interfaces, consent sharing, versions, processing history, retry, deletion/retention, web/Android screens with upload, four read-only AI tools |
 | I | Real-time Healthcare Network | **Implemented on `development` (249 DB-free tests, 35 new); browser/device/live PostgreSQL/Redis runtime blocked; push provider NOT_CONFIGURED** | existing API, mobile, notification rows | Authenticated WebSocket transport with scoped channels, live SOS/network events, notification centre, background jobs with retries/dead-letter, web/Android live integration, read-only AI operational status |
-| I | Digital Twin, Resource Router | Planned (not started) | F, D, G/H | Simulation engine, read-only recommendations |
-| J | Community Connect, full testing and security audit | Planned | All | Campaigns, E2E, security audit, pilot checklist |
+| J | Digital Twin, Resource Router, Community Campaigns and Command Center | **Implemented on `development` (backend, web/Android screens, four read-only AI tools; OpenAPI/docs recovered); live PostgreSQL/browser/device runtime blocked** | F, D, G/H | Simulation engine, advisory router, campaigns, aggregate Command Center |
+| J | Community Connect, full testing and security audit (remaining scope) | **Partially delivered: consent-based campaigns and Command Center implemented; care journey, full E2E/security audit and pilot items remain** | All | Campaigns, E2E, security audit, pilot checklist |
 
 Milestones can overlap in research, but code order follows the dependency column. Milestone F was delivered as TrustGuard AI on 2026-12-25. Real-time notifications, Socket.IO and background workers (previously listed under F) are deferred and were not started; FCM push delivery remains blocked on device and credential approval.
 
@@ -292,6 +292,8 @@ Details: [`DOCUMENT_INTELLIGENCE_ARCHITECTURE.md`](DOCUMENT_INTELLIGENCE_ARCHITE
 ## 12. Milestone J — Community Connect, full testing and security audit
 
 **Goal:** community features and launch-readiness evidence.
+
+**Delivered on `origin/development` in Milestone J:** additive migration `20261228120000_add_milestone_j_ecosystem` (`DigitalTwinSimulation`, `SimulationDataMode`, campaign consent fields); `/api/v1/digital-twin` (overview, simulations, detail, compare; labelled `SIMULATED`, no operational writes); `/api/v1/resource-router/recommendations` (advisory only, `automaticAction: "NONE"`, human approval required); `/api/v1/campaigns` (explicit consent with `consentGranted`, `consentVersion`, `consentGrantedAt`, organizer status transitions, attendance status updates, audit history); `/api/v1/command-center/summary` (aggregate-only, TrustGuard summary gated by `flags.review`); four read-only PULSE AI tools (`get_digital_twin_summary`, `get_resource_recommendations`, `get_community_campaigns`, `get_command_center_summary`, 26 total); web and Android screens. Documentation: [`DIGITAL_TWIN_ARCHITECTURE.md`](DIGITAL_TWIN_ARCHITECTURE.md), [`RESOURCE_ROUTER_ARCHITECTURE.md`](RESOURCE_ROUTER_ARCHITECTURE.md), [`HEALTHCARE_COMMAND_CENTER.md`](HEALTHCARE_COMMAND_CENTER.md), [`COMMUNITY_CAMPAIGNS.md`](COMMUNITY_CAMPAIGNS.md). Still not part of the delivered campaign module: care-journey completion, awareness content moderation, notification preference changes, full E2E/security audit and pilot checklist items below. Campaign `confirmedDonations` counts staff-set `ATTENDED` registrations only and is not proof of a blood donation.
 
 Prerequisites: all prior milestones needed for the selected release scope.
 

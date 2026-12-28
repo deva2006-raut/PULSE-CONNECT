@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "PULSE CONNECT API",
-    "version": "0.10.0",
-    "description": "Backend API for the PULSE CONNECT healthcare emergency and blood resource platform. Phase 2 adds health, readiness and documentation endpoints. Phase 3 adds authentication, rotating refresh sessions, RBAC and user management. Phase 4 adds the SOS request workflow: creation, verification, donor matching with published ABO/Rh candidate rules, donor accept/decline responses, backup escalation, coordination lifecycle, status history and audit logs. The engine proposes candidates only; qualified hospital and blood-bank staff decide compatibility, eligibility and fulfillment. Phase 5 adds hospital and blood bank registration and verification, staff linking, hospital dashboards and incoming request visibility, component-wise inventory with reservations, expiry sweeps, alerts and audit logs, plus a verified facility network and blood component transfer workflow. Facility addresses are encrypted at rest; inventory states are stock records and never clinical decisions. Phase 6 adds self-service donor endpoints for the Expo app: own donor profile, availability with consent checks, consent grant/revoke, donation history and a privacy-safe digital donor card. Milestone D adds PULSE AI: a grounded multi-agent text assistant with conversation history, a closed allowlist of read-only backend tools, clinical safety rules, prompt-injection defence, per-user rate limiting and an optional OpenAI-compatible provider adapter. No AI provider is configured by default (provider status NOT_CONFIGURED); replies then use fixed rules and live authorized backend data only. No write tools exist: data-changing intents return navigation guidance. Milestone E adds PULSE Voice AI on top of the same assistant: voice input and spoken replies use the platform speech service of the browser or device when available, and only the recognized text is sent to the existing message API. PULSE servers accept and store no audio; server STT/TTS remain NOT_CONFIGURED. Milestone F adds TrustGuard AI: advisory security and fraud-intelligence rules on existing records, explainable risk scoring, an admin-only review queue under /admin/trust-guard (flags.review), human review decisions with notes and audit history, and a read-only aggregate summary tool for PULSE AI. TrustGuard never bans accounts, rejects SOS requests, changes inventory or makes clinical decisions automatically. Milestone G adds Predictive Intelligence: deterministic statistical forecasting on existing records for blood demand, inventory depletion, hospital demand, emergency volume and aggregate donor availability. Every route requires analytics.read and facility scope. Forecasts are unvalidated, advisory and never change inventory, requests, donors or users; recorded snapshots reuse the Prediction table. Milestone H adds Document Intelligence: encrypted private document storage (no public URLs), upload validation against malicious files, deterministic classification, provider-independent OCR and summary interfaces (NOT_CONFIGURED by default), pattern-based structured field extraction, explicit owner-consent sharing with users or facilities, version history, retry, deletion with retained audit metadata and access logs. Documents are never logged; OCR text is labelled as possibly inaccurate, summaries are labelled as rule-based or AI-generated with limitations, and no route diagnoses, prescribes or makes clinical decisions.",
+    "version": "0.11.0",
+    "description": "Backend API for the PULSE CONNECT healthcare emergency and blood resource platform. Phase 2 adds health, readiness and documentation endpoints. Phase 3 adds authentication, rotating refresh sessions, RBAC and user management. Phase 4 adds the SOS request workflow: creation, verification, donor matching with published ABO/Rh candidate rules, donor accept/decline responses, backup escalation, coordination lifecycle, status history and audit logs. The engine proposes candidates only; qualified hospital and blood-bank staff decide compatibility, eligibility and fulfillment. Phase 5 adds hospital and blood bank registration and verification, staff linking, hospital dashboards and incoming request visibility, component-wise inventory with reservations, expiry sweeps, alerts and audit logs, plus a verified facility network and blood component transfer workflow. Facility addresses are encrypted at rest; inventory states are stock records and never clinical decisions. Phase 6 adds self-service donor endpoints for the Expo app: own donor profile, availability with consent checks, consent grant/revoke, donation history and a privacy-safe digital donor card. Milestone D adds PULSE AI: a grounded multi-agent text assistant with conversation history, a closed allowlist of read-only backend tools, clinical safety rules, prompt-injection defence, per-user rate limiting and an optional OpenAI-compatible provider adapter. No AI provider is configured by default (provider status NOT_CONFIGURED); replies then use fixed rules and live authorized backend data only. No write tools exist: data-changing intents return navigation guidance. Milestone E adds PULSE Voice AI on top of the same assistant: voice input and spoken replies use the platform speech service of the browser or device when available, and only the recognized text is sent to the existing message API. PULSE servers accept and store no audio; server STT/TTS remain NOT_CONFIGURED. Milestone F adds TrustGuard AI: advisory security and fraud-intelligence rules on existing records, explainable risk scoring, an admin-only review queue under /admin/trust-guard (flags.review), human review decisions with notes and audit history, and a read-only aggregate summary tool for PULSE AI. TrustGuard never bans accounts, rejects SOS requests, changes inventory or makes clinical decisions automatically. Milestone G adds Predictive Intelligence: deterministic statistical forecasting on existing records for blood demand, inventory depletion, hospital demand, emergency volume and aggregate donor availability. Every route requires analytics.read and facility scope. Forecasts are unvalidated, advisory and never change inventory, requests, donors or users; recorded snapshots reuse the Prediction table. Milestone H adds Document Intelligence: encrypted private document storage (no public URLs), upload validation against malicious files, deterministic classification, provider-independent OCR and summary interfaces (NOT_CONFIGURED by default), pattern-based structured field extraction, explicit owner-consent sharing with users or facilities, version history, retry, deletion with retained audit metadata and access logs. Documents are never logged; OCR text is labelled as possibly inaccurate, summaries are labelled as rule-based or AI-generated with limitations, and no route diagnoses, prescribes or makes clinical decisions. Milestone J adds Healthcare Digital Twin deterministic simulations labelled SIMULATED (DigitalTwinSimulation, SimulationDataMode), advisory-only Resource Router recommendations (automaticAction NONE, human approval required), consent-based community campaigns and an aggregate-only Healthcare Command Center summary. Simulated values never represent live facility conditions; campaign confirmedDonations counts only staff-set ATTENDED registrations and is not proof of a blood donation; no route dispatches resources or writes DonationRecord.",
     "license": {
       "name": "MIT"
     }
@@ -90,6 +90,22 @@
     {
       "name": "Notifications",
       "description": "Per-user notification centre: list, unread count, read/unread, preferences, delivery history and push device records (push delivery NOT_CONFIGURED)"
+    },
+    {
+      "name": "DigitalTwin",
+      "description": "Healthcare Digital Twin: authorized LIVE_HISTORICAL baseline, deterministic SIMULATED scenarios, history and comparison (read-only, no operational writes)"
+    },
+    {
+      "name": "ResourceRouter",
+      "description": "Advisory Resource Router recommendations comparing verified blood-bank stock; human approval required and automaticAction NONE"
+    },
+    {
+      "name": "Campaigns",
+      "description": "Community donation campaigns with explicit consent, aggregate progress and staff-set attendance states"
+    },
+    {
+      "name": "CommandCenter",
+      "description": "Aggregate-only Healthcare Command Center summary with scoped facility, inventory, SOS, campaign, predictive, TrustGuard and realtime sections"
     }
   ],
   "paths": {
@@ -7840,6 +7856,921 @@
         }
       }
     },
+    "/digital-twin/overview": {
+      "get": {
+        "tags": [
+          "DigitalTwin"
+        ],
+        "summary": "Read authorized Digital Twin baseline and recent simulations",
+        "description": "Requires authentication and analytics.read. Resolves the caller authorized facility (staff need an active staff link; admins may name a facility). Returns the LIVE_HISTORICAL 14-day baseline, up to 10 recent saved SIMULATED scenarios, limitations and advisory flags. No operational writes.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "facilityKind",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "HOSPITAL",
+                "BLOOD_BANK"
+              ]
+            }
+          },
+          {
+            "name": "hospitalId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "bloodBankId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Digital Twin overview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DigitalTwinOverviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/digital-twin/simulations": {
+      "get": {
+        "tags": [
+          "DigitalTwin"
+        ],
+        "summary": "List saved Digital Twin simulations in scope",
+        "description": "Requires analytics.read. Strict query supports facilityKind, hospitalId, bloodBankId and limit (1-50, default 20). Newest first; every item is labelled SIMULATED.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "facilityKind",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "HOSPITAL",
+                "BLOOD_BANK"
+              ]
+            }
+          },
+          {
+            "name": "hospitalId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "bloodBankId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Simulation list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DigitalTwinSimulationListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "DigitalTwin"
+        ],
+        "summary": "Run a deterministic Digital Twin simulation",
+        "description": "Requires analytics.read. Runs the deterministic dt-deterministic-v1 engine and returns SIMULATED output. Rate limited to 30 per hour per user outside test mode. Saves a DigitalTwinSimulation row and audit row only when save is true (default); returns 201 when saved and 200 when save is false. Never writes inventory, requests, reservations, transfers or notifications.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunDigitalTwinSimulationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Simulation result, not saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunDigitalTwinSimulationResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Simulation result saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunDigitalTwinSimulationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/digital-twin/simulations/compare": {
+      "post": {
+        "tags": [
+          "DigitalTwin"
+        ],
+        "summary": "Compare two to four saved simulations",
+        "description": "Requires analytics.read. Body is strict with simulationIds (2-4 UUIDs). At least two distinct IDs are required; IDs must be in the caller authorized scope (otherwise 404). Returns SIMULATED summaries side by side.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompareSimulationsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Compared simulations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompareSimulationsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/digital-twin/simulations/{id}": {
+      "get": {
+        "tags": [
+          "DigitalTwin"
+        ],
+        "summary": "Read one saved simulation with baseline and simulated state",
+        "description": "Requires analytics.read and facility scope for the saved simulation. Returns parameters, baselineState, simulatedState, summary, limitations and advisory flags, all labelled SIMULATED.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Simulation detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DigitalTwinSimulationDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/resource-router/recommendations": {
+      "get": {
+        "tags": [
+          "ResourceRouter"
+        ],
+        "summary": "Read advisory Resource Router recommendations",
+        "description": "Requires authentication and transfers.manage. Advisory only (automaticAction NONE, human approval required). Compares VERIFIED blood banks with AVAILABLE matching units. Distance is computed with haversine only when both facilities have valid coordinates; missing coordinates use distanceStatus UNAVAILABLE_MISSING_COORDINATES and district/state fallback reasons. The route performs no transfer, reservation, dispatch or other write.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "targetHospitalId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "targetBloodBankId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "bloodGroup",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "A_POS",
+                "A_NEG",
+                "B_POS",
+                "B_NEG",
+                "AB_POS",
+                "AB_NEG",
+                "O_POS",
+                "O_NEG",
+                "BOMBAY_HH",
+                "RH_NULL",
+                "RARE_PHENOTYPE",
+                "UNKNOWN"
+              ]
+            }
+          },
+          {
+            "name": "component",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WHOLE_BLOOD",
+                "PACKED_RBC",
+                "PLATELETS",
+                "PLASMA",
+                "CRYOPRECIPITATE"
+              ]
+            }
+          },
+          {
+            "name": "requiredUnits",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 4
+            }
+          },
+          {
+            "name": "maxResults",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20,
+              "default": 8
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Advisory recommendations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceRouterResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/campaigns": {
+      "get": {
+        "tags": [
+          "Campaigns"
+        ],
+        "summary": "List community donation campaigns",
+        "description": "Any authenticated user. Strict query supports state, district, status and limit (1-50, default 25). Returns aggregate progress only; confirmedDonations equals staff-set ATTENDED registrations and is not proof of a blood donation. No donor identity is returned.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "district",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PLANNED",
+                "ACTIVE",
+                "COMPLETED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Campaign list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Campaigns"
+        ],
+        "summary": "Create a community campaign",
+        "description": "Requires donations.manage. Creates status PLANNED. Non-admin organizers are limited to active linked facilities (blood bank first, then hospital, when omitted); admins may name any existing organizer or none. Rate limited to 10 per hour per user outside test mode. Audit action campaign.created. No DonationRecord is written.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCampaignRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Campaign created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateCampaignResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/campaigns/{id}": {
+      "get": {
+        "tags": [
+          "Campaigns"
+        ],
+        "summary": "Read campaign detail, own registration and manager history",
+        "description": "Any authenticated user. Returns campaign and aggregate progress. Manager-only fields are anonymous registrations (volunteer label, blood group, status and consent metadata only) and latest 25 campaign audit entries. myRegistration shows only the caller own registration.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Campaign detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/campaigns/{id}/status": {
+      "patch": {
+        "tags": [
+          "Campaigns"
+        ],
+        "summary": "Change campaign status",
+        "description": "Requires donations.manage and campaign management rights (platform admin, or active organizer staff link with donations.manage). Allowed transitions: PLANNED to ACTIVE/CANCELLED; ACTIVE to COMPLETED/CANCELLED. Other transitions return 409. Audit action campaign.status_updated.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCampaignStatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Campaign status updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignStatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/campaigns/{id}/register": {
+      "post": {
+        "tags": [
+          "Campaigns"
+        ],
+        "summary": "Register or re-register as a campaign volunteer",
+        "description": "Any authenticated user with a donor profile. Strict body requires consentGranted true; records consentVersion (default campaign-participation-v1), consentGrantedAt and optional notes. Campaign must be PLANNED or ACTIVE. Creates or updates the unique campaign/donor registration with fresh consent. Audit action campaign.registration.created. Registration is not a blood donation.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CampaignRegistrationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Campaign registration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignRegistrationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Campaigns"
+        ],
+        "summary": "Withdraw own campaign registration",
+        "description": "Any authenticated user with a donor profile and existing registration. Sets status CANCELLED and cancelledAt. Audit action campaign.registration.withdrawn.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Registration withdrawn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignWithdrawalResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/campaigns/{id}/registrations/{registrationId}": {
+      "patch": {
+        "tags": [
+          "Campaigns"
+        ],
+        "summary": "Update a volunteer registration attendance state",
+        "description": "Requires donations.manage and organizer management rights. Sets status ATTENDED, CANCELLED or NO_SHOW with optional notes. Cannot confirm ATTENDED on a CANCELLED campaign (409). Audit action campaign.registration.status_updated. ATTENDED is an attendance confirmation only; it is not proof of a blood donation and creates no DonationRecord.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "registrationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCampaignRegistrationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Registration status updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignRegistrationStatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/command-center/summary": {
+      "get": {
+        "tags": [
+          "CommandCenter"
+        ],
+        "summary": "Read aggregate-only Healthcare Command Center summary",
+        "description": "Requires analytics.read. Scope is PLATFORM for admins or AUTHORIZED_FACILITIES for active staff links. Returns aggregate facility, inventory, SOS, transfer, campaign, predictive status, TrustGuard and realtime blocks with no patient or donor personal details. TrustGuard summary requires flags.review; otherwise it is restricted with no counts. Campaign confirmedDonations counts only staff-set ATTENDED registrations. Read-only: no automatic action.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "horizonDays",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30,
+              "default": 7
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Command Center summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandCenterSummaryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/admin/jobs": {
       "get": {
         "tags": [
@@ -13694,6 +14625,1896 @@
                   "type": "string",
                   "format": "date-time"
                 }
+              }
+            }
+          }
+        }
+      },
+      "MilestoneJAdvisoryFlags": {
+        "type": "object",
+        "required": [
+          "advisoryOnly",
+          "automaticAction",
+          "requiresHumanApproval"
+        ],
+        "properties": {
+          "advisoryOnly": {
+            "type": "boolean",
+            "const": true
+          },
+          "automaticAction": {
+            "type": "string",
+            "const": "NONE"
+          },
+          "requiresHumanApproval": {
+            "type": "boolean",
+            "const": true
+          }
+        }
+      },
+      "DigitalTwinFacility": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "city",
+          "district",
+          "state",
+          "verificationStatus"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "HOSPITAL",
+              "BLOOD_BANK"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "district": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "verificationStatus": {
+            "type": "string"
+          }
+        }
+      },
+      "DigitalTwinBaseline": {
+        "type": "object",
+        "required": [
+          "source",
+          "dataLabel",
+          "asOf",
+          "windowDays",
+          "availableUnits",
+          "reservedUnits",
+          "quarantinedUnits",
+          "nearExpiryUnits",
+          "totalTrackedUnits",
+          "openRequestsCount",
+          "historicalRequestsInWindow",
+          "baselineDailyDemand",
+          "breakdown",
+          "hasHistoricalData"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "const": "LIVE_DATABASE"
+          },
+          "dataLabel": {
+            "type": "string",
+            "const": "LIVE_HISTORICAL"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "windowDays": {
+            "type": "integer",
+            "const": 14
+          },
+          "availableUnits": {
+            "type": "integer"
+          },
+          "reservedUnits": {
+            "type": "integer"
+          },
+          "quarantinedUnits": {
+            "type": "integer"
+          },
+          "nearExpiryUnits": {
+            "type": "integer"
+          },
+          "totalTrackedUnits": {
+            "type": "integer"
+          },
+          "openRequestsCount": {
+            "type": "integer"
+          },
+          "historicalRequestsInWindow": {
+            "type": "integer"
+          },
+          "baselineDailyDemand": {
+            "type": "number"
+          },
+          "breakdown": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "component": {
+                  "type": "string"
+                },
+                "bloodGroup": {
+                  "type": "string"
+                },
+                "available": {
+                  "type": "integer"
+                },
+                "reserved": {
+                  "type": "integer"
+                },
+                "nearExpiry": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "hasHistoricalData": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DigitalTwinSimulationSummary": {
+        "type": "object",
+        "required": [
+          "startingUnits",
+          "endingUnits",
+          "totalDemandUnits",
+          "totalInflowUnits",
+          "totalExpiryLossUnits",
+          "peakShortageUnits",
+          "daysUntilDepletion",
+          "daysBelowSafetyReserve",
+          "riskLevel",
+          "utilizationPeakPercent",
+          "dataLabel"
+        ],
+        "properties": {
+          "startingUnits": {
+            "type": "number"
+          },
+          "endingUnits": {
+            "type": "number"
+          },
+          "totalDemandUnits": {
+            "type": "number"
+          },
+          "totalInflowUnits": {
+            "type": "number"
+          },
+          "totalExpiryLossUnits": {
+            "type": "number"
+          },
+          "peakShortageUnits": {
+            "type": "number"
+          },
+          "daysUntilDepletion": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "daysBelowSafetyReserve": {
+            "type": "integer"
+          },
+          "riskLevel": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "MODERATE",
+              "HIGH",
+              "CRITICAL"
+            ]
+          },
+          "utilizationPeakPercent": {
+            "type": "number"
+          },
+          "dataLabel": {
+            "type": "string",
+            "const": "SIMULATED"
+          }
+        }
+      },
+      "DigitalTwinSimulationDay": {
+        "type": "object",
+        "required": [
+          "day",
+          "date",
+          "projectedDemand",
+          "projectedInflow",
+          "projectedExpiryLoss",
+          "projectedStock",
+          "shortageUnits",
+          "utilizationPercent",
+          "label"
+        ],
+        "properties": {
+          "day": {
+            "type": "integer"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "projectedDemand": {
+            "type": "number"
+          },
+          "projectedInflow": {
+            "type": "number"
+          },
+          "projectedExpiryLoss": {
+            "type": "number"
+          },
+          "projectedStock": {
+            "type": "number"
+          },
+          "shortageUnits": {
+            "type": "number"
+          },
+          "utilizationPercent": {
+            "type": "number"
+          },
+          "label": {
+            "type": "string",
+            "const": "SIMULATED"
+          }
+        }
+      },
+      "DigitalTwinRecentSimulation": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "facilityKind",
+          "dataMode",
+          "dataLabel",
+          "horizonDays",
+          "summary",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "facilityKind": {
+            "type": "string",
+            "enum": [
+              "HOSPITAL",
+              "BLOOD_BANK"
+            ]
+          },
+          "dataMode": {
+            "type": "string",
+            "enum": [
+              "HISTORICAL",
+              "SYNTHETIC"
+            ]
+          },
+          "dataLabel": {
+            "type": "string",
+            "const": "SIMULATED"
+          },
+          "horizonDays": {
+            "type": "integer"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/DigitalTwinSimulationSummary"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DigitalTwinOverviewResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MilestoneJAdvisoryFlags"
+          },
+          {
+            "type": "object",
+            "required": [
+              "facility",
+              "baseline",
+              "recentSimulations",
+              "engineVersion",
+              "limitations"
+            ],
+            "properties": {
+              "facility": {
+                "$ref": "#/components/schemas/DigitalTwinFacility"
+              },
+              "baseline": {
+                "$ref": "#/components/schemas/DigitalTwinBaseline"
+              },
+              "recentSimulations": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DigitalTwinRecentSimulation"
+                }
+              },
+              "engineVersion": {
+                "type": "string",
+                "const": "dt-deterministic-v1"
+              },
+              "limitations": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "RunDigitalTwinSimulationRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 140
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "facilityKind": {
+            "type": "string",
+            "enum": [
+              "HOSPITAL",
+              "BLOOD_BANK"
+            ]
+          },
+          "hospitalId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bloodBankId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "dataMode": {
+            "type": "string",
+            "enum": [
+              "HISTORICAL",
+              "SYNTHETIC"
+            ],
+            "default": "SYNTHETIC"
+          },
+          "horizonDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30,
+            "default": 7
+          },
+          "demandMultiplier": {
+            "type": "number",
+            "minimum": 0.25,
+            "maximum": 5,
+            "default": 1.2
+          },
+          "dailyInflowUnits": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 500,
+            "default": 0
+          },
+          "expiryShockPercent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 80,
+            "default": 0
+          },
+          "syntheticBaseUnits": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5000
+          },
+          "syntheticDailyDemand": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 500
+          },
+          "component": {
+            "type": "string",
+            "enum": [
+              "WHOLE_BLOOD",
+              "PACKED_RBC",
+              "PLATELETS",
+              "PLASMA",
+              "CRYOPRECIPITATE"
+            ]
+          },
+          "bloodGroup": {
+            "type": "string",
+            "enum": [
+              "A_POS",
+              "A_NEG",
+              "B_POS",
+              "B_NEG",
+              "AB_POS",
+              "AB_NEG",
+              "O_POS",
+              "O_NEG",
+              "BOMBAY_HH",
+              "RH_NULL",
+              "RARE_PHENOTYPE",
+              "UNKNOWN"
+            ]
+          },
+          "save": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "description": "syntheticBaseUnits and syntheticDailyDemand apply only when dataMode is SYNTHETIC. Do not send both hospitalId and bloodBankId."
+      },
+      "RunDigitalTwinSimulationResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MilestoneJAdvisoryFlags"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "description",
+              "facility",
+              "baselineLabel",
+              "baseline",
+              "simulation",
+              "saved",
+              "createdAt",
+              "limitations"
+            ],
+            "properties": {
+              "id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "facility": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "HOSPITAL",
+                      "BLOOD_BANK"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                }
+              },
+              "baselineLabel": {
+                "type": "string",
+                "const": "LIVE_HISTORICAL"
+              },
+              "baseline": {
+                "$ref": "#/components/schemas/DigitalTwinBaseline"
+              },
+              "simulation": {
+                "type": "object",
+                "required": [
+                  "engineVersion",
+                  "dataLabel",
+                  "dataMode",
+                  "daily",
+                  "summary"
+                ],
+                "properties": {
+                  "engineVersion": {
+                    "type": "string",
+                    "const": "dt-deterministic-v1"
+                  },
+                  "dataLabel": {
+                    "type": "string",
+                    "const": "SIMULATED"
+                  },
+                  "dataMode": {
+                    "type": "string",
+                    "enum": [
+                      "HISTORICAL",
+                      "SYNTHETIC"
+                    ]
+                  },
+                  "daily": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/DigitalTwinSimulationDay"
+                    }
+                  },
+                  "summary": {
+                    "$ref": "#/components/schemas/DigitalTwinSimulationSummary"
+                  }
+                }
+              },
+              "saved": {
+                "type": "boolean"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "limitations": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "DigitalTwinSimulationListItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "facilityKind",
+          "facilityId",
+          "facilityName",
+          "dataMode",
+          "dataLabel",
+          "horizonDays",
+          "parameters",
+          "summary",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "facilityKind": {
+            "type": "string",
+            "enum": [
+              "HOSPITAL",
+              "BLOOD_BANK"
+            ]
+          },
+          "facilityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "facilityName": {
+            "type": "string"
+          },
+          "dataMode": {
+            "type": "string",
+            "enum": [
+              "HISTORICAL",
+              "SYNTHETIC"
+            ]
+          },
+          "dataLabel": {
+            "type": "string",
+            "const": "SIMULATED"
+          },
+          "horizonDays": {
+            "type": "integer"
+          },
+          "parameters": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "summary": {
+            "$ref": "#/components/schemas/DigitalTwinSimulationSummary"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DigitalTwinSimulationListResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MilestoneJAdvisoryFlags"
+          },
+          {
+            "type": "object",
+            "required": [
+              "items",
+              "count",
+              "limitations"
+            ],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DigitalTwinSimulationListItem"
+                }
+              },
+              "count": {
+                "type": "integer"
+              },
+              "limitations": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "DigitalTwinSimulationDetailResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MilestoneJAdvisoryFlags"
+          },
+          {
+            "type": "object",
+            "required": [
+              "simulation",
+              "limitations"
+            ],
+            "properties": {
+              "simulation": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DigitalTwinSimulationListItem"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "baselineState": {
+                        "type": "object",
+                        "additionalProperties": true
+                      },
+                      "simulatedState": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "Contains daily SIMULATED points."
+                      }
+                    }
+                  }
+                ]
+              },
+              "limitations": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "CompareSimulationsRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "simulationIds"
+        ],
+        "properties": {
+          "simulationIds": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 4,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "CompareSimulationsResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MilestoneJAdvisoryFlags"
+          },
+          {
+            "type": "object",
+            "required": [
+              "dataLabel",
+              "compared",
+              "limitations"
+            ],
+            "properties": {
+              "dataLabel": {
+                "type": "string",
+                "const": "SIMULATED"
+              },
+              "compared": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DigitalTwinSimulationListItem"
+                }
+              },
+              "limitations": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "ResourceRecommendation": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MilestoneJAdvisoryFlags"
+          },
+          {
+            "type": "object",
+            "required": [
+              "bloodBankId",
+              "name",
+              "city",
+              "district",
+              "state",
+              "verificationStatus",
+              "availableUnits",
+              "screenedUnits",
+              "surplusAboveReserve",
+              "nearExpiryUnits",
+              "distanceKm",
+              "distanceStatus",
+              "dataFreshness",
+              "score",
+              "rank",
+              "tier",
+              "reasons",
+              "dataGaps",
+              "constraints"
+            ],
+            "properties": {
+              "bloodBankId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              },
+              "city": {
+                "type": "string"
+              },
+              "district": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "verificationStatus": {
+                "type": "string",
+                "const": "VERIFIED"
+              },
+              "availableUnits": {
+                "type": "integer"
+              },
+              "screenedUnits": {
+                "type": "integer"
+              },
+              "surplusAboveReserve": {
+                "type": "integer",
+                "description": "Available units above the 2-unit safety reserve, floored at 0."
+              },
+              "nearExpiryUnits": {
+                "type": "integer"
+              },
+              "distanceKm": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "distanceStatus": {
+                "type": "string",
+                "enum": [
+                  "COMPUTED",
+                  "UNAVAILABLE_MISSING_COORDINATES"
+                ]
+              },
+              "dataFreshness": {
+                "type": "string",
+                "enum": [
+                  "FRESH",
+                  "STALE",
+                  "MISSING"
+                ]
+              },
+              "score": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "rank": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "tier": {
+                "type": "string",
+                "enum": [
+                  "PRIMARY",
+                  "ALTERNATIVE",
+                  "LIMITED"
+                ]
+              },
+              "reasons": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "dataGaps": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "constraints": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "ResourceRouterResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MilestoneJAdvisoryFlags"
+          },
+          {
+            "type": "object",
+            "required": [
+              "engineVersion",
+              "asOf",
+              "targetFacility",
+              "query",
+              "gapDetected",
+              "recommendations",
+              "alternatives",
+              "missingOrStaleData",
+              "limitations"
+            ],
+            "properties": {
+              "engineVersion": {
+                "type": "string",
+                "const": "rr-advisory-v1"
+              },
+              "asOf": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "targetFacility": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "kind",
+                  "name",
+                  "city",
+                  "district",
+                  "state",
+                  "coordinatesAvailable"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "HOSPITAL",
+                      "BLOOD_BANK"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "city": {
+                    "type": "string"
+                  },
+                  "district": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  },
+                  "coordinatesAvailable": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "query": {
+                "type": "object",
+                "properties": {
+                  "bloodGroup": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "component": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "requiredUnits": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "gapDetected": {
+                "type": "boolean"
+              },
+              "recommendations": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ResourceRecommendation"
+                }
+              },
+              "alternatives": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ResourceRecommendation"
+                }
+              },
+              "missingOrStaleData": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "limitations": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "CommandCenterSummaryResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MilestoneJAdvisoryFlags"
+          },
+          {
+            "type": "object",
+            "required": [
+              "asOf",
+              "scope",
+              "privacyNotice",
+              "hospitals",
+              "bloodBanks",
+              "sos",
+              "networkActivity",
+              "campaigns",
+              "predictive",
+              "trustGuard",
+              "realtime"
+            ],
+            "properties": {
+              "asOf": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "PLATFORM",
+                  "AUTHORIZED_FACILITIES"
+                ]
+              },
+              "privacyNotice": {
+                "type": "string",
+                "description": "Aggregate operational counts only; no patient or donor personal information is included."
+              },
+              "hospitals": {
+                "type": "object",
+                "required": [
+                  "total",
+                  "byVerificationStatus"
+                ],
+                "properties": {
+                  "total": {
+                    "type": "integer"
+                  },
+                  "byVerificationStatus": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              },
+              "bloodBanks": {
+                "type": "object",
+                "required": [
+                  "total",
+                  "byVerificationStatus",
+                  "inventory"
+                ],
+                "properties": {
+                  "total": {
+                    "type": "integer"
+                  },
+                  "byVerificationStatus": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer"
+                    }
+                  },
+                  "inventory": {
+                    "type": "object",
+                    "required": [
+                      "availableUnits",
+                      "reservedUnits",
+                      "quarantinedUnits",
+                      "nearExpiryUnits",
+                      "lowStockIndicator"
+                    ],
+                    "properties": {
+                      "availableUnits": {
+                        "type": "integer"
+                      },
+                      "reservedUnits": {
+                        "type": "integer"
+                      },
+                      "quarantinedUnits": {
+                        "type": "integer"
+                      },
+                      "nearExpiryUnits": {
+                        "type": "integer"
+                      },
+                      "lowStockIndicator": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              },
+              "sos": {
+                "type": "object",
+                "required": [
+                  "total",
+                  "openCount",
+                  "byStatus",
+                  "byPriority"
+                ],
+                "properties": {
+                  "total": {
+                    "type": "integer"
+                  },
+                  "openCount": {
+                    "type": "integer"
+                  },
+                  "byStatus": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer"
+                    }
+                  },
+                  "byPriority": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              },
+              "networkActivity": {
+                "type": "object",
+                "properties": {
+                  "transfersTotal": {
+                    "type": "integer"
+                  },
+                  "transfersByStatus": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              },
+              "campaigns": {
+                "type": "object",
+                "required": [
+                  "total",
+                  "byStatus",
+                  "registeredVolunteers",
+                  "confirmedDonations",
+                  "note"
+                ],
+                "properties": {
+                  "total": {
+                    "type": "integer"
+                  },
+                  "byStatus": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer"
+                    }
+                  },
+                  "registeredVolunteers": {
+                    "type": "integer",
+                    "description": "Registrations with status REGISTERED only."
+                  },
+                  "confirmedDonations": {
+                    "type": "integer",
+                    "description": "Registrations with status ATTENDED only. This is attendance, not proof of a blood donation."
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                }
+              },
+              "predictive": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "available": {
+                    "type": "boolean"
+                  },
+                  "validationStatus": {
+                    "type": "string"
+                  },
+                  "dataOrigin": {
+                    "type": "string"
+                  },
+                  "modelVersion": {
+                    "type": "string"
+                  },
+                  "horizonDays": {
+                    "type": "integer"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                }
+              },
+              "trustGuard": {
+                "type": "object",
+                "required": [
+                  "available",
+                  "restricted"
+                ],
+                "properties": {
+                  "available": {
+                    "type": "boolean"
+                  },
+                  "restricted": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "object",
+                    "additionalProperties": true,
+                    "description": "Aggregate TrustGuard summary, present only with flags.review."
+                  }
+                }
+              },
+              "realtime": {
+                "type": "object",
+                "additionalProperties": true,
+                "description": "Realtime hub freshness classification."
+              }
+            }
+          }
+        ]
+      },
+      "CampaignOrganizer": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "HOSPITAL",
+              "BLOOD_BANK"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "CampaignProgress": {
+        "type": "object",
+        "required": [
+          "registeredCount",
+          "attendedCount",
+          "cancelledCount",
+          "confirmedDonations",
+          "targetUnits"
+        ],
+        "properties": {
+          "registeredCount": {
+            "type": "integer",
+            "description": "Registrations with status REGISTERED only."
+          },
+          "attendedCount": {
+            "type": "integer",
+            "description": "Registrations with status ATTENDED only."
+          },
+          "cancelledCount": {
+            "type": "integer"
+          },
+          "confirmedDonations": {
+            "type": "integer",
+            "description": "Currently equal to attendedCount. It counts staff-set ATTENDED registrations and is not proof of a blood donation."
+          },
+          "targetUnits": {
+            "type": "integer",
+            "description": "Organizer planning goal, not collected units."
+          }
+        }
+      },
+      "Campaign": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "description",
+          "state",
+          "district",
+          "city",
+          "venue",
+          "startsAt",
+          "endsAt",
+          "targetUnits",
+          "status",
+          "organizer",
+          "progress",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "district": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "venue": {
+            "type": "string"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "targetUnits": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PLANNED",
+              "ACTIVE",
+              "COMPLETED",
+              "CANCELLED"
+            ]
+          },
+          "organizer": {
+            "$ref": "#/components/schemas/CampaignOrganizer"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/CampaignProgress"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CampaignListResponse": {
+        "type": "object",
+        "required": [
+          "items",
+          "count",
+          "notice"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Campaign"
+            }
+          },
+          "count": {
+            "type": "integer"
+          },
+          "notice": {
+            "type": "string"
+          }
+        }
+      },
+      "CampaignDetailResponse": {
+        "type": "object",
+        "required": [
+          "campaign",
+          "canManage",
+          "myRegistration",
+          "registrations",
+          "auditHistory"
+        ],
+        "properties": {
+          "campaign": {
+            "$ref": "#/components/schemas/Campaign"
+          },
+          "canManage": {
+            "type": "boolean"
+          },
+          "myRegistration": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "REGISTERED",
+                  "ATTENDED",
+                  "CANCELLED",
+                  "NO_SHOW"
+                ]
+              },
+              "consentGranted": {
+                "type": "boolean"
+              },
+              "consentVersion": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "consentGrantedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "cancelledAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          },
+          "registrations": {
+            "type": "array",
+            "description": "Manager-only anonymous registration view. Empty for non-managers.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "volunteerLabel": {
+                  "type": "string",
+                  "example": "Volunteer #1"
+                },
+                "bloodGroup": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "REGISTERED",
+                    "ATTENDED",
+                    "CANCELLED",
+                    "NO_SHOW"
+                  ]
+                },
+                "consentGranted": {
+                  "type": "boolean"
+                },
+                "consentVersion": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "auditHistory": {
+            "type": "array",
+            "description": "Manager-only latest 25 campaign audit rows. Empty for non-managers.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "action": {
+                  "type": "string"
+                },
+                "actorRole": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "metadata": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": true
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      },
+      "CreateCampaignRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "state",
+          "district",
+          "city",
+          "venue",
+          "startsAt",
+          "endsAt",
+          "targetUnits"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 140
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "organizerHospitalId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizerBloodBankId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 80
+          },
+          "district": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 80
+          },
+          "city": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 80
+          },
+          "venue": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 160
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "targetUnits": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          }
+        },
+        "description": "Do not send both organizerHospitalId and organizerBloodBankId. endsAt must be after startsAt."
+      },
+      "CreateCampaignResponse": {
+        "type": "object",
+        "required": [
+          "campaign"
+        ],
+        "properties": {
+          "campaign": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "type": "string"
+              },
+              "district": {
+                "type": "string"
+              },
+              "city": {
+                "type": "string"
+              },
+              "venue": {
+                "type": "string"
+              },
+              "startsAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "endsAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "targetUnits": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string",
+                "const": "PLANNED"
+              },
+              "organizerHospitalId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "organizerBloodBankId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "progress": {
+                "$ref": "#/components/schemas/CampaignProgress"
+              }
+            }
+          }
+        }
+      },
+      "UpdateCampaignStatusRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "PLANNED",
+              "ACTIVE",
+              "COMPLETED",
+              "CANCELLED"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 300
+          }
+        }
+      },
+      "CampaignStatusResponse": {
+        "type": "object",
+        "required": [
+          "campaign"
+        ],
+        "properties": {
+          "campaign": {
+            "type": "object",
+            "required": [
+              "id",
+              "status",
+              "updatedAt"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "PLANNED",
+                  "ACTIVE",
+                  "COMPLETED",
+                  "CANCELLED"
+                ]
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      },
+      "CampaignRegistrationRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "consentGranted"
+        ],
+        "properties": {
+          "consentGranted": {
+            "type": "boolean",
+            "const": true,
+            "description": "Explicit participation consent is required."
+          },
+          "consentVersion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "default": "campaign-participation-v1"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 300
+          }
+        }
+      },
+      "CampaignRegistrationResponse": {
+        "type": "object",
+        "required": [
+          "registration"
+        ],
+        "properties": {
+          "registration": {
+            "type": "object",
+            "required": [
+              "id",
+              "status",
+              "consentGranted",
+              "consentVersion",
+              "consentGrantedAt",
+              "createdAt"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "type": "string",
+                "const": "REGISTERED"
+              },
+              "consentGranted": {
+                "type": "boolean",
+                "const": true
+              },
+              "consentVersion": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "consentGrantedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      },
+      "CampaignWithdrawalResponse": {
+        "type": "object",
+        "required": [
+          "registration"
+        ],
+        "properties": {
+          "registration": {
+            "type": "object",
+            "required": [
+              "id",
+              "status",
+              "cancelledAt"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "type": "string",
+                "const": "CANCELLED"
+              },
+              "cancelledAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      },
+      "UpdateCampaignRegistrationRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ATTENDED",
+              "CANCELLED",
+              "NO_SHOW"
+            ]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 300
+          }
+        }
+      },
+      "CampaignRegistrationStatusResponse": {
+        "type": "object",
+        "required": [
+          "registration"
+        ],
+        "properties": {
+          "registration": {
+            "type": "object",
+            "required": [
+              "id",
+              "status",
+              "updatedAt"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "ATTENDED",
+                  "CANCELLED",
+                  "NO_SHOW"
+                ]
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time"
               }
             }
           }

@@ -151,7 +151,7 @@ All routes require authentication and act only on the caller's own records (anot
 - `POST /notifications/devices`, `DELETE /notifications/devices/:id` — register/remove the caller's push device record (token stored encrypted; registration never sends anything while push is `NOT_CONFIGURED`).
 - `GET /admin/jobs` — read-only latest 50 background jobs (`users.manage`). See [`BACKGROUND_JOB_OPERATIONS.md`](BACKGROUND_JOB_OPERATIONS.md).
 
-Full request/response schemas are in `docs/openapi.json` (v0.10.0).
+Full request/response schemas are in `docs/openapi.json` (v0.11.0).
 
 ### Hospitals (`/hospitals`) — live (Phases 4–5)
 
@@ -235,7 +235,7 @@ Flags are created by the service layer, not by clients. Admin review endpoints a
 - `POST /assistant/extract` — text → structured draft request fields
 - `POST /assistant/voice` — transcript or audio → draft fields with confirmation flag
 - `GET /assistant/summary/hospital/:id` — dashboard summary (staff only)
-- PULSE AI has 22 read-only tools; Milestone I adds `get_operational_status` (realtime/notification/background-job status with LIVE/CACHED/STALE/UNAVAILABLE, no writes).
+- PULSE AI has 26 read-only tools; Milestone I adds `get_operational_status` (realtime/notification/background-job status with LIVE/CACHED/STALE/UNAVAILABLE, no writes). Milestone J adds `get_digital_twin_summary` (`analytics.read`), `get_resource_recommendations` (`transfers.manage`), `get_community_campaigns` (general agent, no extra permission) and `get_command_center_summary` (`analytics.read`). All four are read-only; none can run simulations, transfer stock, register volunteers, change attendance or enforce TrustGuard actions.
 
 ### Analytics and predictions (`/analytics`) — Phases 7–8
 
@@ -246,13 +246,61 @@ Flags are created by the service layer, not by clients. Admin review endpoints a
 
 ### Documents (`/documents`) — Milestone H live
 
-All routes require authentication and enforce ownership, RBAC and explicit consent. No document is exposed through a public URL. Full request/response schemas are in `docs/openapi.json` (v0.10.0) and [`DOCUMENT_INTELLIGENCE_ARCHITECTURE.md`](DOCUMENT_INTELLIGENCE_ARCHITECTURE.md). Security controls are in [`DOCUMENT_SECURITY_AND_PRIVACY.md`](DOCUMENT_SECURITY_AND_PRIVACY.md).
+All routes require authentication and enforce ownership, RBAC and explicit consent. No document is exposed through a public URL. Full request/response schemas are in `docs/openapi.json` (v0.11.0) and [`DOCUMENT_INTELLIGENCE_ARCHITECTURE.md`](DOCUMENT_INTELLIGENCE_ARCHITECTURE.md). Security controls are in [`DOCUMENT_SECURITY_AND_PRIVACY.md`](DOCUMENT_SECURITY_AND_PRIVACY.md).
 
 - `GET /documents/status` — honest OCR, summary, classifier, structured extraction and storage capability report.
 - `POST /documents` — raw PDF/PNG/JPEG upload with metadata query and `X-File-Name` header (`documents.manage.own`); returns metadata, extraction and limitations. OCR `NOT_CONFIGURED` returns 201 with status `PROCESSED_NO_OCR`; provider failure returns 201 with `FAILED`.
 - `GET /documents` — own document metadata with optional `type` and `status` filters; `GET /documents/shared` — documents shared with the caller or active facility (`documents.read` + active consent), optional `type` filter.
 - `GET /documents/:id` — detail with labelled extraction/summary and limitations; `GET /documents/:id/status` — processing status, attempts, retryable flag and per-version history; `GET /documents/:id/extraction` — extracted information only (structured fields v2, summary null); `GET /documents/:id/summary` — labelled summary only (no raw OCR text); `GET /documents/:id/content` — audited authenticated download. These views use the same owner/consent authorization and log distinct access actions.
 - `POST /documents/:id/retry`, `GET/POST /documents/:id/versions`, `POST /documents/:id/share`, `GET /documents/:id/shares`, `DELETE /documents/:id/shares/:shareId`, `DELETE /documents/:id`, `GET /documents/:id/access-log`.
+
+### Digital Twin (`/digital-twin`) — Milestone J live (logic and fake-DB HTTP tests; live PostgreSQL runtime blocked)
+
+All routes require authentication and `analytics.read`. Staff are scoped to active linked facilities; admins (role `ADMIN` or `requests.read.any`) may name a facility. Full details: [`DIGITAL_TWIN_ARCHITECTURE.md`](DIGITAL_TWIN_ARCHITECTURE.md).
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/digital-twin/overview` | Optional strict query `facilityKind`, `hospitalId`, `bloodBankId`. Returns `LIVE_HISTORICAL` 14-day baseline (stock, expiry buckets, request/reservation-derived daily demand), up to 10 recent saved `SIMULATED` scenarios, limitations and advisory flags (`advisoryOnly: true`, `automaticAction: "NONE"`, `requiresHumanApproval: true`). |
+| GET | `/digital-twin/simulations` | Optional `facilityKind`, `hospitalId`, `bloodBankId`, `limit` (1-50, default 20). Newest-first scoped history, labelled `SIMULATED`. |
+| POST | `/digital-twin/simulations` | Strict body `name` (3-140), optional `description`, `facilityKind`, `hospitalId`, `bloodBankId`, `dataMode` (`HISTORICAL` or `SYNTHETIC`, default `SYNTHETIC`), `horizonDays` (1-30, default 7), `demandMultiplier` (0.25-5, default 1.2), `dailyInflowUnits` (0-500, default 0), `expiryShockPercent` (0-80, default 0), `syntheticBaseUnits`, `syntheticDailyDemand`, `component`, `bloodGroup`, `save` (default true). Returns 201 when saved and 200 when `save: false`. `HISTORICAL` falls back to `SYNTHETIC` when the baseline has no historical data. 30 runs/hour/user outside tests. |
+| GET | `/digital-twin/simulations/:id` | One saved simulation with parameters, `baselineState`, `simulatedState` (`{ daily }`) and summary. Scope-protected. |
+| POST | `/digital-twin/simulations/compare` | Strict body `{ simulationIds }` (2-4 UUIDs, at least two distinct). Returns `dataLabel: "SIMULATED"` summaries side by side. Scoped-out IDs return 404. |
+
+A saved run writes only one `DigitalTwinSimulation` row and one audit row (`digital_twin.simulation.created`). It never writes inventory, requests, reservations, transfers, donors or notifications. `DigitalTwinSimulation` and `SimulationDataMode` come from additive migration `20261228120000_add_milestone_j_ecosystem`.
+
+### Resource Router (`/resource-router`) — Milestone J live (logic and fake-DB HTTP tests; live PostgreSQL runtime blocked)
+
+Advisory only: every response carries `advisoryOnly: true`, `automaticAction: "NONE"` and `requiresHumanApproval: true`. No write route exists. Existing human-approved transfers still use `POST /transfers`. Full details: [`RESOURCE_ROUTER_ARCHITECTURE.md`](RESOURCE_ROUTER_ARCHITECTURE.md).
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/resource-router/recommendations` | Requires `transfers.manage`. Strict query: `targetHospitalId`, `targetBloodBankId`, `bloodGroup`, `component`, `requiredUnits` (1-500, default 4), `maxResults` (1-20, default 8). Ranks `VERIFIED` blood banks with `AVAILABLE` matching units (target bank excluded). Haversine distance only with valid coordinates; otherwise `distanceKm: null`, `distanceStatus: "UNAVAILABLE_MISSING_COORDINATES"` and district/state fallback reasons. Freshness uses newest matching unit `updatedAt` (stale after 48 h). Returns `recommendations`, `alternatives`, `gapDetected`, `missingOrStaleData` and constraints. |
+
+### Campaigns (`/campaigns`) — Milestone J live (logic and fake-DB HTTP tests; live PostgreSQL runtime blocked)
+
+Campaign progress reports volunteer registration and staff-set attendance states. **Attendance is not proof of a confirmed blood donation**, and no campaign route writes `DonationRecord`. Full details: [`COMMUNITY_CAMPAIGNS.md`](COMMUNITY_CAMPAIGNS.md).
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| GET | `/campaigns` | authenticated | Strict query `state`, `district`, `status`, `limit` (1-50, default 25). Aggregate progress only; no donor identity. |
+| GET | `/campaigns/:id` | authenticated | Campaign detail, aggregate progress, caller's `myRegistration`; managers also get anonymous `registrations` (volunteer label and blood group only) and latest 25 `auditHistory` entries. |
+| POST | `/campaigns` | `donations.manage` | Strict body `title`, optional `description`, `organizerHospitalId` or `organizerBloodBankId` (not both), `state`, `district`, `city`, `venue`, `startsAt`, `endsAt` (`endsAt` after `startsAt`), `targetUnits` (1-10000). Creates `PLANNED`; non-admins limited to active linked organizer facilities. 10 creations/hour/user outside tests. Audit `campaign.created`. |
+| PATCH | `/campaigns/:id/status` | `donations.manage` | Organizer manager or admin. `PLANNED` → `ACTIVE`/`CANCELLED`; `ACTIVE` → `COMPLETED`/`CANCELLED`; terminal states cannot change (409). Optional `reason` is stored in audit metadata. Audit `campaign.status_updated`. |
+| POST | `/campaigns/:id/register` | authenticated + donor profile | Strict body `{ consentGranted: true, consentVersion?, notes? }`; default consent version `campaign-participation-v1`. Campaign must be `PLANNED` or `ACTIVE`. Creates or updates the unique `(campaign, donor)` registration to `REGISTERED` with fresh `consentGrantedAt` and clears `cancelledAt`. Audit `campaign.registration.created`. |
+| DELETE | `/campaigns/:id/register` | authenticated + donor profile | Sets own existing registration to `CANCELLED` with `cancelledAt`. Audit `campaign.registration.withdrawn`. |
+| PATCH | `/campaigns/:id/registrations/:registrationId` | `donations.manage` | Organizer manager or admin. Sets `ATTENDED`, `CANCELLED` or `NO_SHOW`, optional `notes`. Cannot set `ATTENDED` on a `CANCELLED` campaign (409). Audit `campaign.registration.status_updated`. |
+
+`CampaignRegistration` consent columns (`consentGranted`, `consentVersion`, `consentGrantedAt`, `cancelledAt`, `notes`) come from migration `20261228120000_add_milestone_j_ecosystem`.
+
+**Wording concern:** `progress.confirmedDonations` and Command Center `campaigns.confirmedDonations` currently equal the count of staff-set `ATTENDED` registrations. The name is misleading. The API field is kept for compatibility; treat it as an attendance count, not a verified donation count. `targetUnits` is a planning goal.
+
+### Healthcare Command Center (`/command-center`) — Milestone J live (logic and fake-DB HTTP tests; live PostgreSQL runtime blocked)
+
+Aggregate-only and read-only. Response has `privacyNotice` and includes no patient or donor personal details. Full details: [`HEALTHCARE_COMMAND_CENTER.md`](HEALTHCARE_COMMAND_CENTER.md).
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/command-center/summary` | Requires `analytics.read`. Strict query `horizonDays` (1-30, default 7). `scope` is `PLATFORM` for admins (role `ADMIN` or `requests.read.any`) or `AUTHORIZED_FACILITIES` for active staff links. Returns aggregate `hospitals`, `bloodBanks` inventory totals, `sos`, `networkActivity`, `campaigns`, `predictive` status (from Predictive Intelligence overview; unavailable state if the call fails), `trustGuard` (summary only with `flags.review`; otherwise `restricted: true` with no counts) and `realtime` freshness, plus advisory flags. No write route. |
 
 ### Health (`/health`) — live
 
