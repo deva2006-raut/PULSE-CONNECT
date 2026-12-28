@@ -5,6 +5,7 @@ import Landing from './features/landing/Landing.tsx'
 import AppShell from './layout/AppShell.tsx'
 import {
   canViewAdmin,
+  canViewCommand3D,
   canViewCommandCenter,
   canViewDigitalTwin,
   canViewDocuments,
@@ -28,6 +29,7 @@ function canOpenView(user: Parameters<typeof canViewAdmin>[0] | null, view: AppV
   if (view === 'digital-twin') return canViewDigitalTwin(user)
   if (view === 'resource-router') return canViewResourceRouter(user)
   if (view === 'command-center') return canViewCommandCenter(user)
+  if (view === 'command-3d') return canViewCommand3D(user)
   if (view === 'documents') return canViewDocuments(user)
   return true
 }

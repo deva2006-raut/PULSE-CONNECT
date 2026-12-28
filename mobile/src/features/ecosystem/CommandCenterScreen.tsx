@@ -73,6 +73,12 @@ export default function CommandCenterScreen() {
               Stock indicator: {data.bloodBanks.inventory.lowStockIndicator ? 'ATTENTION' : 'NORMAL'} · TrustGuard: {data.trustGuard.restricted ? 'RESTRICTED' : data.trustGuard.available ? 'INCLUDED' : 'UNAVAILABLE'}
             </AppText>
           </Card>
+          <Card padding={14} variant="primarySoft">
+            <AppText variant="bodyStrong">Interactive 3D view</AppText>
+            <AppText variant="caption" color="secondary" style={{ marginTop: 4 }}>
+              The full WebGL 3D Healthcare Network and 3-floor Hospital Campus run on the Web Command Center to keep Android responsive and battery-friendly.
+            </AppText>
+          </Card>
         </>
       )}
     </View>

@@ -12,6 +12,7 @@ export type AppView =
   | 'resource-router'
   | 'campaigns'
   | 'command-center'
+  | 'command-3d'
   | 'documents'
   | 'notifications'
   | 'assistant'
@@ -50,6 +51,10 @@ export function canViewResourceRouter(user: UserPublic): boolean {
 
 export function canViewCommandCenter(user: UserPublic): boolean {
   return hasPermission(user, 'analytics.read')
+}
+
+export function canViewCommand3D(user: UserPublic): boolean {
+  return hasPermission(user, 'analytics.read') || hasPermission(user, 'transfers.manage')
 }
 
 export function canViewDocuments(user: UserPublic): boolean {

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import {
-  Activity, ArrowRight, Bell, Bot, Building2, CalendarHeart, Compass, Droplets, FileText, LayoutDashboard, Menu, Moon, Radar, ShieldCheck, Sun, TrendingUp, UsersRound, X,
+  Activity, ArrowRight, Bell, Bot, Box, Building2, CalendarHeart, Compass, Droplets, FileText, LayoutDashboard, Menu, Moon, Radar, ShieldCheck, Sun, TrendingUp, UsersRound, X,
 } from 'lucide-react'
 import type { UserPublic } from '../api/client.ts'
 import { label } from '../api/format.ts'
@@ -14,12 +14,14 @@ import AssistantLive from '../features/assistant/AssistantLive.tsx'
 import PredictiveIntelligenceLive from '../features/analytics/PredictiveIntelligenceLive.tsx'
 import CampaignsLive from '../features/ecosystem/CampaignsLive.tsx'
 import CommandCenterLive from '../features/ecosystem/CommandCenterLive.tsx'
+import CommandCenter3DLive from '../features/command3d/CommandCenter3DLive.tsx'
 import DigitalTwinLive from '../features/ecosystem/DigitalTwinLive.tsx'
 import ResourceRouterLive from '../features/ecosystem/ResourceRouterLive.tsx'
 import DocumentsLive from '../features/documents/DocumentsLive.tsx'
 import AccountLive from '../features/account/AccountLive.tsx'
 import {
   canViewAdmin,
+  canViewCommand3D,
   canViewCommandCenter,
   canViewDigitalTwin,
   canViewDocuments,
@@ -78,6 +80,7 @@ function AppShellInner({
     ...(canViewResourceRouter(user) ? [{ id: 'resource-router' as AppView, label: 'Resource router', icon: Compass }] : []),
     { id: 'campaigns' as AppView, label: 'Donation campaigns', icon: CalendarHeart },
     ...(canViewCommandCenter(user) ? [{ id: 'command-center' as AppView, label: 'Command center', icon: Radar }] : []),
+    ...(canViewCommand3D(user) ? [{ id: 'command-3d' as AppView, label: '3D healthcare view', icon: Box }] : []),
     ...(canViewDocuments(user) ? [{ id: 'documents' as AppView, label: 'Documents', icon: FileText }] : []),
     { id: 'notifications' as AppView, label: realtime.unreadCount > 0 ? `Notifications (${realtime.unreadCount})` : 'Notifications', icon: Bell },
     { id: 'assistant' as AppView, label: 'PULSE AI', icon: Bot },
@@ -204,6 +207,7 @@ function AppShellInner({
           {view === 'resource-router' && <ResourceRouterLive />}
           {view === 'campaigns' && <CampaignsLive user={user} />}
           {view === 'command-center' && <CommandCenterLive />}
+          {view === 'command-3d' && <CommandCenter3DLive darkMode={darkMode} />}
           {view === 'documents' && <DocumentsLive user={user} />}
           {view === 'notifications' && <NotificationsLive onOpenRequest={requestId => onNavigate('requests', { requestId })} />}
           {view === 'assistant' && <AssistantLive user={user} onNavigate={onNavigate} />}
