@@ -638,6 +638,62 @@ function renderToolData(tool: string, data: Data, intent: string): string {
       return renderProfile(data)
     case 'get_predictive_overview':
       return renderPredictiveOverview(data)
+    case 'get_digital_twin_summary': {
+      const facility = asRecord(data?.facility)
+      const baseline = asRecord(data?.baseline)
+      const sims = Array.isArray(data?.recentSimulations) ? data.recentSimulations : []
+      return [
+        `Digital Twin Summary (${String(facility?.name ?? 'Authorized facility')})`,
+        `- LIVE/HISTORICAL baseline: ${Number(baseline?.availableUnits ?? 0)} available units, ${Number(baseline?.reservedUnits ?? 0)} reserved, ${Number(baseline?.nearExpiryUnits ?? 0)} near expiry.`,
+        `- Recent saved SIMULATED scenarios: ${sims.length}.`,
+        'Note: Simulated scenarios are strictly labelled SIMULATED and never represent live hospital conditions.',
+      ].join('\n')
+    }
+    case 'get_resource_recommendations': {
+      const recs = Array.isArray(data?.recommendations) ? data.recommendations : []
+      const alts = Array.isArray(data?.alternatives) ? data.alternatives : []
+      const lines = [
+        'Resource Router Recommendations (ADVISORY ONLY — human approval required)',
+        `- Gap detected: ${data?.gapDetected ? 'YES' : 'NO'}`,
+        `- Primary recommendations: ${recs.length}; alternatives: ${alts.length}.`,
+      ]
+      for (const item of recs.slice(0, 3)) {
+        const r = asRecord(item)
+        const dist = typeof r?.distanceKm === 'number' ? `${r.distanceKm} km` : 'distance unavailable'
+        lines.push(`  • ${String(r?.name ?? 'Blood bank')}: ${Number(r?.availableUnits ?? 0)} available (${dist}, score ${Number(r?.score ?? 0)})`)
+      }
+      lines.push('No transfer, reservation or ambulance dispatch is executed automatically.')
+      return lines.join('\n')
+    }
+    case 'get_community_campaigns': {
+      const items = Array.isArray(data?.items) ? data.items : []
+      if (items.length === 0) return 'No community donation campaigns are currently listed.'
+      const lines = [`Community Donation Campaigns (${items.length}):`]
+      for (const item of items.slice(0, 5)) {
+        const c = asRecord(item)
+        const progress = asRecord(c?.progress)
+        lines.push(`- ${String(c?.title ?? 'Campaign')} [${String(c?.status ?? '')}] · ${String(c?.city ?? '')} · ${Number(progress?.registeredCount ?? 0)} registered · ${Number(progress?.confirmedDonations ?? 0)} confirmed attended / ${Number(progress?.targetUnits ?? 0)} target`)
+      }
+      lines.push('Confirmed counts reflect only staff-verified ATTENDED registrations.')
+      return lines.join('\n')
+    }
+    case 'get_command_center_summary': {
+      const hospitals = asRecord(data?.hospitals)
+      const banks = asRecord(data?.bloodBanks)
+      const inv = asRecord(banks?.inventory)
+      const sos = asRecord(data?.sos)
+      const campaigns = asRecord(data?.campaigns)
+      const tg = asRecord(data?.trustGuard)
+      return [
+        `Healthcare Command Center Summary (Scope: ${String(data?.scope ?? 'AUTHORIZED_FACILITIES')})`,
+        `- Hospitals: ${Number(hospitals?.total ?? 0)} | Blood banks: ${Number(banks?.total ?? 0)}`,
+        `- Blood inventory: ${Number(inv?.availableUnits ?? 0)} available, ${Number(inv?.reservedUnits ?? 0)} reserved, ${Number(inv?.nearExpiryUnits ?? 0)} near expiry`,
+        `- SOS requests: ${Number(sos?.total ?? 0)} total (${Number(sos?.openCount ?? 0)} open)`,
+        `- Campaigns: ${Number(campaigns?.total ?? 0)} (${Number(campaigns?.confirmedDonations ?? 0)} confirmed attended)`,
+        `- TrustGuard: ${tg?.restricted ? 'Restricted (requires flags.review)' : tg?.available ? 'Included' : 'Unavailable'}`,
+        'Aggregate operational counts only — no patient or donor PII is included.',
+      ].join('\n')
+    }
     case 'get_blood_demand_forecast':
       return renderBloodDemandForecast(data)
     case 'get_inventory_forecast':

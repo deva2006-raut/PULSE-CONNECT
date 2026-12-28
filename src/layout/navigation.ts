@@ -8,6 +8,10 @@ export type AppView =
   | 'directory'
   | 'admin'
   | 'predictive'
+  | 'digital-twin'
+  | 'resource-router'
+  | 'campaigns'
+  | 'command-center'
   | 'documents'
   | 'notifications'
   | 'assistant'
@@ -33,6 +37,18 @@ export function canViewDonor(user: UserPublic): boolean {
 }
 
 export function canViewPredictive(user: UserPublic): boolean {
+  return hasPermission(user, 'analytics.read')
+}
+
+export function canViewDigitalTwin(user: UserPublic): boolean {
+  return hasPermission(user, 'analytics.read')
+}
+
+export function canViewResourceRouter(user: UserPublic): boolean {
+  return hasPermission(user, 'transfers.manage')
+}
+
+export function canViewCommandCenter(user: UserPublic): boolean {
   return hasPermission(user, 'analytics.read')
 }
 

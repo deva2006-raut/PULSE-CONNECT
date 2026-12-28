@@ -302,6 +302,7 @@ model User {
   aiConversations       AiConversation[]
   documents             MedicalDocument[]     @relation("DocumentOwner")
   notificationPreference NotificationPreference?
+  digitalTwinSimulations DigitalTwinSimulation[] @relation("SimulationCreatedBy")
 
   @@index([status])
 }
@@ -506,6 +507,7 @@ model Hospital {
   transferReceipts Transfer[]      @relation("TransferReceivingHospital")
   donations      DonationRecord[]
   campaigns      DonationCampaign[] @relation("CampaignOrganizerHospital")
+  digitalTwinSimulations DigitalTwinSimulation[] @relation("SimulationHospital")
 
   @@index([state, district, city])
   @@index([verificationStatus])
@@ -556,6 +558,7 @@ model BloodBank {
   incomingTransfers Transfer[]        @relation("TransferToBloodBank")
   donations         DonationRecord[]
   campaigns         DonationCampaign[] @relation("CampaignOrganizerBloodBank")
+  digitalTwinSimulations DigitalTwinSimulation[] @relation("SimulationBloodBank")
 
   @@index([state, district, city])
   @@index([verificationStatus])
@@ -940,14 +943,19 @@ model DonationCampaign {
 }
 
 model CampaignRegistration {
-  id         String                     @id @default(uuid(7)) @db.Uuid
-  campaignId String                     @db.Uuid
-  donorId    String                     @db.Uuid
-  status     CampaignRegistrationStatus @default(REGISTERED)
-  createdAt  DateTime                   @default(now())
-  updatedAt  DateTime                   @updatedAt
-  campaign   DonationCampaign           @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  donor      Donor                      @relation(fields: [donorId], references: [id], onDelete: Cascade)
+  id               String                     @id @default(uuid(7)) @db.Uuid
+  campaignId       String                     @db.Uuid
+  donorId          String                     @db.Uuid
+  status           CampaignRegistrationStatus @default(REGISTERED)
+  consentGranted   Boolean                    @default(false)
+  consentVersion   String?                    @db.VarChar(40)
+  consentGrantedAt DateTime?
+  cancelledAt      DateTime?
+  notes            String?                    @db.VarChar(300)
+  createdAt        DateTime                   @default(now())
+  updatedAt        DateTime                   @updatedAt
+  campaign         DonationCampaign           @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  donor            Donor                      @relation(fields: [donorId], references: [id], onDelete: Cascade)
 
   @@unique([campaignId, donorId])
   @@index([donorId])
@@ -1209,4 +1217,38 @@ model BackgroundJob {
   @@index([status, runAt])
   @@index([type, entityId, createdAt])
   @@index([createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Milestone J: Digital Twin simulations (additive only)
+// ---------------------------------------------------------------------------
+
+enum SimulationDataMode {
+  HISTORICAL
+  SYNTHETIC
+}
+
+model DigitalTwinSimulation {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  name           String             @db.VarChar(140)
+  description    String?            @db.VarChar(500)
+  facilityKind   String             @db.VarChar(20)
+  hospitalId     String?            @db.Uuid
+  bloodBankId    String?            @db.Uuid
+  createdById    String             @db.Uuid
+  dataMode       SimulationDataMode @default(SYNTHETIC)
+  horizonDays    Int                @default(7)
+  parameters     Json
+  baselineState  Json
+  simulatedState Json
+  summary        Json
+  createdAt      DateTime           @default(now())
+
+  createdBy User       @relation("SimulationCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  hospital  Hospital?  @relation("SimulationHospital", fields: [hospitalId], references: [id], onDelete: SetNull)
+  bloodBank BloodBank? @relation("SimulationBloodBank", fields: [bloodBankId], references: [id], onDelete: SetNull)
+
+  @@index([facilityKind, hospitalId, createdAt])
+  @@index([facilityKind, bloodBankId, createdAt])
+  @@index([createdById, createdAt])
 }

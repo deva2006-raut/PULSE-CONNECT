@@ -10,7 +10,7 @@ export const AGENTS: Record<AgentId, AgentDefinition> = {
     code: 'G',
     name: 'General Conversation Agent',
     description: 'Greets users, explains the platform, routes operational questions and guides safe navigation.',
-    allowedTools: ['get_my_profile', 'get_my_documents', 'get_shared_documents', 'get_document_summary', 'get_document_status', 'get_operational_status'],
+    allowedTools: ['get_my_profile', 'get_my_documents', 'get_shared_documents', 'get_document_summary', 'get_document_status', 'get_operational_status', 'get_community_campaigns'],
     defaultTool: 'get_my_profile',
     requiredPermissions: [],
   },
@@ -62,6 +62,9 @@ export const AGENTS: Record<AgentId, AgentDefinition> = {
       'get_predictive_overview',
       'get_blood_demand_forecast',
       'get_inventory_forecast',
+      'get_digital_twin_summary',
+      'get_resource_recommendations',
+      'get_command_center_summary',
     ],
     defaultTool: 'get_network_availability',
     requiredPermissions: ['transfers.manage', 'analytics.read'],
@@ -165,6 +168,18 @@ const WRITE_INTENTS: Array<{ pattern: RegExp; target: string; label: string; des
     label: 'Open Document Intelligence',
     description: 'Uploads, versions, sharing, retries and deletions stay in the owner-controlled Document Intelligence screen. Sharing requires explicit patient consent. PULSE AI cannot upload, share, revoke, retry or delete documents.',
   },
+  {
+    pattern: /\b(dispatch|send|call)\b[^.!?]{0,25}\b(ambulance|vehicle|emergency unit)\b/i,
+    target: 'requests',
+    label: 'Open SOS & requests',
+    description: 'PULSE AI cannot dispatch ambulances or execute emergency transfers. Use authorized coordination workflows.',
+  },
+  {
+    pattern: /\b(auto[- ]?route|execute|trigger|initiate)\b[^.!?]{0,25}\b(transfer|blood transfer|rebalance|rebalancing)\b/i,
+    target: 'resource-router',
+    label: 'Open Resource Router',
+    description: 'Resource Router recommendations are advisory only. Authorized staff must review and approve transfers manually.',
+  },
 ]
 
 export interface WriteIntent {
@@ -265,6 +280,35 @@ export function routeMessage(
   // 4a. Operational status (read-only): live, cached, stale or unavailable service state.
   if (/(\b(operational status|system status|services? status|live status|live data|realtime status|real[- ]?time status|is (the )?real[- ]?time|connection status|live updates?|stale data|cached data|current operational|what is live|any live (updates?|events?))\b|(लाइव स्थिति|सिस्टम स्थिति|ऑपरेशनल स्थिति))/iu.test(lower)) {
     return finish('general', 'operational_status', pickTool('general', 'get_operational_status', {}, allowed), 0.9)
+  }
+
+  // 4a1. Milestone J: Digital Twin (read-only summary)
+  if (/\b(digital twin|simulation|simulations|what[- ]if scenario|scenario comparison)\b/i.test(lower)) {
+    const calls = pickTool('network', 'get_digital_twin_summary', {}, allowed)
+    const result = finish('network', 'digital_twin_summary', calls, 0.9)
+    if (calls.length === 0) return { ...result, permissionGap: true }
+    return result
+  }
+
+  // 4a2. Milestone J: Resource Router Intelligence (read-only advisory recommendations)
+  if (/\b(resource router|resource recommendations?|alternative blood bank|nearby blood bank|shortage routing|where can we source|recommended blood banks?)\b/i.test(lower)) {
+    const calls = pickTool('network', 'get_resource_recommendations', { requiredUnits: 4, maxResults: 5 }, allowed)
+    const result = finish('network', 'resource_recommendations', calls, 0.9)
+    if (calls.length === 0) return { ...result, permissionGap: true }
+    return result
+  }
+
+  // 4a3. Milestone J: Healthcare Command Center (read-only aggregate overview)
+  if (/\b(command center|command centre|network operations dashboard|ecosystem overview)\b/i.test(lower)) {
+    const calls = pickTool('network', 'get_command_center_summary', { horizonDays: 7 }, allowed)
+    const result = finish('network', 'command_center_summary', calls, 0.9)
+    if (calls.length === 0) return { ...result, permissionGap: true }
+    return result
+  }
+
+  // 4a4. Milestone J: Community Donation Campaigns (safe aggregate listing)
+  if (/\b(campaigns?|donation camp|donation camps|blood drive|blood drives|community donation|volunteer drive)\b/i.test(lower)) {
+    return finish('general', 'community_campaigns', pickTool('general', 'get_community_campaigns', { limit: 10 }, allowed), 0.88)
   }
 
   // 4b. Predictive Intelligence (read-only, analytics.read; always labelled unvalidated).
@@ -382,6 +426,9 @@ export function suggestedPrompts(actor: AssistantActor): string[] {
   if (actor.permissions.includes('analytics.read')) prompts.push('Which blood components may face shortages?')
   if (actor.permissions.includes('documents.manage.own')) prompts.push('Show my uploaded documents and their processing status')
   if (actor.permissions.includes('documents.read')) prompts.push('Show documents shared with me')
+  if (actor.permissions.includes('analytics.read')) prompts.push('Show the Digital Twin summary')
+  if (actor.permissions.includes('transfers.manage')) prompts.push('Show advisory Resource Router recommendations')
+  prompts.push('Show upcoming community donation campaigns')
   if (!actor.permissions.includes('requests.create')) prompts.push('Can you help me find a verified hospital?')
   prompts.push('What can PULSE AI help with?')
   return [...new Set(prompts)].slice(0, 6)

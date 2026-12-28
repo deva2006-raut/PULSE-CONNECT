@@ -4,6 +4,10 @@ import { DEFAULT_HORIZON_DAYS } from '../analytics/constants.ts'
 import type { PrismaClient } from '../../generated/prisma/client.ts'
 import { AppError } from '../../lib/errors.ts'
 import { getAnalyticsOverview, getBloodDemandForecast, getInventoryForecast } from '../analytics/service.ts'
+import { listCampaigns } from '../ecosystem/campaigns.ts'
+import { getCommandCenterSummary } from '../ecosystem/commandCenter.ts'
+import { getDigitalTwinOverview } from '../ecosystem/digitalTwin.ts'
+import { getResourceRecommendations } from '../ecosystem/resourceRouter.ts'
 import { defaultDocumentServiceDeps } from '../documents/deps.ts'
 import { DOCUMENT_LIMITATIONS } from '../documents/constants.ts'
 import { getDocumentDetail, getDocumentStatus, listOwnDocuments, listSharedDocuments } from '../documents/service.ts'
@@ -185,6 +189,10 @@ export const TOOL_PERMISSIONS: Record<string, string | null> = {
   get_document_summary: null,
   get_document_status: null,
   get_operational_status: null,
+  get_digital_twin_summary: 'analytics.read',
+  get_resource_recommendations: 'transfers.manage',
+  get_community_campaigns: null,
+  get_command_center_summary: 'analytics.read',
 }
 
 const emptyInput = z.object({}).strict()
@@ -918,6 +926,78 @@ export function createDefaultToolRegistry(
     }),
   )
 
+  registry.register(
+    defineTool({
+      name: 'get_digital_twin_summary',
+      description:
+        'Return the authorized facility Digital Twin baseline and recent saved simulation summaries. Requires analytics.read. Simulations are clearly labelled SIMULATED and deterministic; never presented as live hospital conditions. PULSE AI cannot modify live inventory or dispatch resources.',
+      agent: 'network',
+      requiredPermission: TOOL_PERMISSIONS.get_digital_twin_summary!,
+      timeoutMs,
+      inputSchema: z
+        .object({
+          facilityKind: z.enum(['HOSPITAL', 'BLOOD_BANK']).optional(),
+          hospitalId: z.string().uuid().optional(),
+          bloodBankId: z.string().uuid().optional(),
+        })
+        .strict(),
+      handler: async (actor, input) => getDigitalTwinOverview(client, actor, input, options.now?.()),
+    }),
+  )
+
+  registry.register(
+    defineTool({
+      name: 'get_resource_recommendations',
+      description:
+        'Return advisory Resource Router recommendations comparing verified blood banks for a requested blood group/component and quantity. Requires transfers.manage. Distance is shown only when reliable coordinates exist. Never transfers inventory, reserves blood or dispatches ambulances.',
+      agent: 'network',
+      requiredPermission: TOOL_PERMISSIONS.get_resource_recommendations!,
+      timeoutMs,
+      inputSchema: z
+        .object({
+          bloodGroup: bloodGroupEnum.optional(),
+          component: componentEnum.optional(),
+          requiredUnits: z.number().int().min(1).max(500).default(4),
+          maxResults: z.number().int().min(1).max(10).default(5),
+        })
+        .strict(),
+      handler: async (actor, input) => getResourceRecommendations(client, actor, input, options.now?.()),
+    }),
+  )
+
+  registry.register(
+    defineTool({
+      name: 'get_community_campaigns',
+      description:
+        'List community blood donation campaigns with aggregate registration and confirmed ATTENDED counts only (no donor personal information). Confirmed donation counts are never fabricated.',
+      agent: 'general',
+      requiredPermission: null,
+      timeoutMs,
+      inputSchema: z
+        .object({
+          state: z.string().trim().min(1).max(80).optional(),
+          district: z.string().trim().min(1).max(80).optional(),
+          status: z.enum(['PLANNED', 'ACTIVE', 'COMPLETED', 'CANCELLED']).optional(),
+          limit: limitSchema(20, 10),
+        })
+        .strict(),
+      handler: async (_actor, input) => listCampaigns(client, input),
+    }),
+  )
+
+  registry.register(
+    defineTool({
+      name: 'get_command_center_summary',
+      description:
+        'Return the authorized aggregate Healthcare Command Center overview: facility counts, inventory totals, SOS status counts, transfers, campaigns, predictive snapshot and realtime freshness. Requires analytics.read. TrustGuard counts are included only if caller has flags.review. No patient or donor PII.',
+      agent: 'network',
+      requiredPermission: TOOL_PERMISSIONS.get_command_center_summary!,
+      timeoutMs,
+      inputSchema: z.object({ horizonDays: numberSchema(30, DEFAULT_HORIZON_DAYS) }).strict(),
+      handler: async (actor, input) => getCommandCenterSummary(client, actor, input, options.now?.()),
+    }),
+  )
+
   return registry
 }
 
@@ -926,7 +1006,7 @@ export function defaultToolMetadata(): ToolMetadata[] {
   return Object.entries(TOOL_PERMISSIONS).map(([name, permission]) => ({
     name,
     description: name,
-    agent: (name.includes('document')
+    agent: (name.includes('document') || name.includes('campaign')
       ? 'general'
       : name.includes('donor')
       ? 'donor'
@@ -940,7 +1020,7 @@ export function defaultToolMetadata(): ToolMetadata[] {
             : 'hospital'
           : name.includes('facility') || name.includes('user_summary') || name.includes('trustguard')
             ? 'admin'
-            : name.includes('network') || name.includes('transfers') || name.includes('predictive') || name.includes('demand_forecast')
+            : name.includes('network') || name.includes('transfers') || name.includes('predictive') || name.includes('demand_forecast') || name.includes('digital_twin') || name.includes('resource_recommendations') || name.includes('command_center')
               ? 'network'
               : name.includes('sos')
                 ? 'emergency'

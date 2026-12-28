@@ -12,6 +12,7 @@ export default defineConfig({
       'tests/realtime.*.test.ts',
       'tests/notifications.*.test.ts',
       'tests/jobs.*.test.ts',
+      'tests/ecosystem.*.test.ts',
     ],
     env: {
       NODE_ENV: 'test',

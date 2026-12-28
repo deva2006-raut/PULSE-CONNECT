@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import {
-  ArrowRight, Bell, Bot, Building2, Droplets, FileText, LayoutDashboard, Menu, Moon, ShieldCheck, Sun, TrendingUp, UsersRound, X,
+  Activity, ArrowRight, Bell, Bot, Building2, CalendarHeart, Compass, Droplets, FileText, LayoutDashboard, Menu, Moon, Radar, ShieldCheck, Sun, TrendingUp, UsersRound, X,
 } from 'lucide-react'
 import type { UserPublic } from '../api/client.ts'
 import { label } from '../api/format.ts'
@@ -12,9 +12,23 @@ import HospitalsLive from '../features/directory/HospitalsLive.tsx'
 import AdminConsole from '../features/admin/AdminConsole.tsx'
 import AssistantLive from '../features/assistant/AssistantLive.tsx'
 import PredictiveIntelligenceLive from '../features/analytics/PredictiveIntelligenceLive.tsx'
+import CampaignsLive from '../features/ecosystem/CampaignsLive.tsx'
+import CommandCenterLive from '../features/ecosystem/CommandCenterLive.tsx'
+import DigitalTwinLive from '../features/ecosystem/DigitalTwinLive.tsx'
+import ResourceRouterLive from '../features/ecosystem/ResourceRouterLive.tsx'
 import DocumentsLive from '../features/documents/DocumentsLive.tsx'
 import AccountLive from '../features/account/AccountLive.tsx'
-import { canViewAdmin, canViewDocuments, canViewDonor, canViewPredictive, type AppView, type Navigate } from './navigation.ts'
+import {
+  canViewAdmin,
+  canViewCommandCenter,
+  canViewDigitalTwin,
+  canViewDocuments,
+  canViewDonor,
+  canViewPredictive,
+  canViewResourceRouter,
+  type AppView,
+  type Navigate,
+} from './navigation.ts'
 import NotificationsLive from '../features/notifications/NotificationsLive.tsx'
 import { RealtimeProvider, realtimeStatusLabel, useRealtime } from '../features/realtime/RealtimeContext.tsx'
 import './live.css'
@@ -59,6 +73,10 @@ function AppShellInner({
     { id: 'directory' as AppView, label: 'Verified hospitals', icon: Building2 },
     ...(canViewAdmin(user) ? [{ id: 'admin' as AppView, label: 'Admin console', icon: ShieldCheck }] : []),
     ...(canViewPredictive(user) ? [{ id: 'predictive' as AppView, label: 'Predictive intelligence', icon: TrendingUp }] : []),
+    ...(canViewDigitalTwin(user) ? [{ id: 'digital-twin' as AppView, label: 'Digital twin', icon: Activity }] : []),
+    ...(canViewResourceRouter(user) ? [{ id: 'resource-router' as AppView, label: 'Resource router', icon: Compass }] : []),
+    { id: 'campaigns' as AppView, label: 'Donation campaigns', icon: CalendarHeart },
+    ...(canViewCommandCenter(user) ? [{ id: 'command-center' as AppView, label: 'Command center', icon: Radar }] : []),
     ...(canViewDocuments(user) ? [{ id: 'documents' as AppView, label: 'Documents', icon: FileText }] : []),
     { id: 'notifications' as AppView, label: realtime.unreadCount > 0 ? `Notifications (${realtime.unreadCount})` : 'Notifications', icon: Bell },
     { id: 'assistant' as AppView, label: 'PULSE AI', icon: Bot },
@@ -181,6 +199,10 @@ function AppShellInner({
           {view === 'directory' && <HospitalsLive />}
           {view === 'admin' && <AdminConsole user={user} />}
           {view === 'predictive' && <PredictiveIntelligenceLive user={user} />}
+          {view === 'digital-twin' && <DigitalTwinLive />}
+          {view === 'resource-router' && <ResourceRouterLive />}
+          {view === 'campaigns' && <CampaignsLive user={user} />}
+          {view === 'command-center' && <CommandCenterLive />}
           {view === 'documents' && <DocumentsLive user={user} />}
           {view === 'notifications' && <NotificationsLive onOpenRequest={requestId => onNavigate('requests', { requestId })} />}
           {view === 'assistant' && <AssistantLive user={user} onNavigate={onNavigate} />}

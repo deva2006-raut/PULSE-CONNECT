@@ -12,12 +12,14 @@ import HospitalHome from './HospitalHome'
 import PatientHome from './PatientHome'
 
 export default function HomeScreen() {
-  const { workspace } = useAuth()
+  const { workspace, user } = useAuth()
   const router = useRouter()
   const { theme } = useTheme()
   const { width } = useWindowDimensions()
   const c = theme.colors
   const horizontalPadding = width >= theme.breakpoints.wide ? 32 : width < 520 ? 14 : 20
+  const canAnalytics = Boolean(user?.permissions?.includes('analytics.read'))
+  const canRoute = Boolean(user?.permissions?.includes('transfers.manage'))
   const home =
     workspace === 'donor' ? (
       <DonorHome />
@@ -64,6 +66,31 @@ export default function HomeScreen() {
               <Ionicons name="chevron-forward" size={17} color={c.primary} />
             </View>
           </Card>
+
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+            <Card onPress={() => router.push('/app/campaigns' as never)} padding={10} shadow="none" accessibilityLabel="Open Donation Campaigns" style={{ minWidth: 140, flexGrow: 1 }}>
+              <AppText variant="caption" color="primary">Community</AppText>
+              <AppText variant="bodyStrong">Campaigns</AppText>
+            </Card>
+            {canAnalytics && (
+              <Card onPress={() => router.push('/app/digital-twin' as never)} padding={10} shadow="none" accessibilityLabel="Open Digital Twin" style={{ minWidth: 140, flexGrow: 1 }}>
+                <AppText variant="caption" color="secondary">Simulated</AppText>
+                <AppText variant="bodyStrong">Digital Twin</AppText>
+              </Card>
+            )}
+            {canRoute && (
+              <Card onPress={() => router.push('/app/resource-router' as never)} padding={10} shadow="none" accessibilityLabel="Open Resource Router" style={{ minWidth: 140, flexGrow: 1 }}>
+                <AppText variant="caption" color="secondary">Advisory</AppText>
+                <AppText variant="bodyStrong">Resource Router</AppText>
+              </Card>
+            )}
+            {canAnalytics && (
+              <Card onPress={() => router.push('/app/command-center' as never)} padding={10} shadow="none" accessibilityLabel="Open Command Center" style={{ minWidth: 140, flexGrow: 1 }}>
+                <AppText variant="caption" color="secondary">Aggregate</AppText>
+                <AppText variant="bodyStrong">Command Center</AppText>
+              </Card>
+            )}
+          </View>
         </View>
       </View>
       {home}

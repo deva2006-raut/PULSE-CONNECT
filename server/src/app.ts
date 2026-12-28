@@ -16,6 +16,12 @@ import { createAuthRouter } from './modules/auth/router.ts'
 import { createBloodBanksRouter } from './modules/bloodbanks/router.ts'
 import { createDocumentsRouter } from './modules/documents/router.ts'
 import { createDonorsRouter } from './modules/donors/router.ts'
+import {
+  createCampaignsRouter,
+  createCommandCenterRouter,
+  createDigitalTwinRouter,
+  createResourceRouter,
+} from './modules/ecosystem/router.ts'
 import { createHospitalsRouter } from './modules/hospitals/router.ts'
 import { createInventoryRouter } from './modules/inventory/router.ts'
 import { createMatchesRouter } from './modules/matches/router.ts'
@@ -96,6 +102,10 @@ export function createApp(options: AppOptions = {}): Express {
     }),
   )
   app.use('/api/v1/analytics', createAnalyticsRouter({ client }))
+  app.use('/api/v1/digital-twin', createDigitalTwinRouter({ client }))
+  app.use('/api/v1/resource-router', createResourceRouter({ client }))
+  app.use('/api/v1/campaigns', createCampaignsRouter({ client }))
+  app.use('/api/v1/command-center', createCommandCenterRouter({ client }))
   app.use('/api/v1/documents', createDocumentsRouter({ client }))
   app.use('/api/v1/notifications', createNotificationsRouter({ client }))
   app.use(

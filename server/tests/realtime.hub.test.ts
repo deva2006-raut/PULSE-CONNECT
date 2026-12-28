@@ -470,7 +470,7 @@ describe('PULSE AI operational status integration', () => {
   it('routes operational status questions to the new read-only tool and keeps write intents blocked', async () => {
     expect(TOOL_PERMISSIONS.get_operational_status).toBeNull()
     expect(AGENTS.general.allowedTools).toContain('get_operational_status')
-    expect(defaultToolMetadata()).toHaveLength(22)
+    expect(defaultToolMetadata()).toHaveLength(26)
     const fake = createFakeRealtimeClient()
     const registry = createDefaultToolRegistry(fake.client as unknown as PrismaClient)
     const metadata = registry.listMetadata()
