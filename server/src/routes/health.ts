@@ -32,12 +32,23 @@ export function createHealthRouter(deps: HealthRouterDeps = {}): Router {
   router.get('/ready', async (_req, res) => {
     const database = await runDatabaseCheck()
     const ready = database.status === 'up'
+    const redisConfigured = Boolean(process.env.REDIS_URL && process.env.REDIS_URL.trim().length > 0)
     res.status(ready ? 200 : 503).json({
       status: ready ? 'ready' : 'not_ready',
       service: SERVICE_NAME,
       version: SERVICE_VERSION,
       mode: env.APP_MODE,
-      checks: { database },
+      checks: {
+        database,
+        redis: { status: redisConfigured ? 'configured_unverified' : 'not_configured' },
+      },
+      providers: {
+        llm: env.LLM_PROVIDER ? 'configured_unverified' : 'NOT_CONFIGURED',
+        ocr: process.env.DOCUMENT_OCR_PROVIDER ? 'configured_unverified' : 'NOT_CONFIGURED',
+        push: process.env.FCM_PROJECT_ID ? 'configured_unverified' : 'NOT_CONFIGURED',
+        sms: process.env.SMS_PROVIDER_API_KEY ? 'configured_unverified' : 'NOT_CONFIGURED',
+        email: process.env.SMTP_HOST ? 'configured_unverified' : 'NOT_CONFIGURED',
+      },
       timestamp: new Date().toISOString(),
     })
   })
