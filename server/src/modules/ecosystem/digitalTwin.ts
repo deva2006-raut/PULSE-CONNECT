@@ -602,18 +602,27 @@ export async function compareSimulations(
   actor: EcosystemActor,
   simulationIds: string[],
 ) {
+  const uniqueIds = [...new Set(simulationIds)]
+  if (uniqueIds.length < 2) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Provide at least two distinct simulation IDs to compare.')
+  }
   const rows = await client.digitalTwinSimulation.findMany({
-    where: { id: { in: simulationIds } },
+    where: { id: { in: uniqueIds } },
     include: {
       hospital: { select: { name: true } },
       bloodBank: { select: { name: true } },
     },
   })
-  if (rows.length < 2) {
-    throw new AppError(404, 'NOT_FOUND', 'At least two accessible simulations are required for comparison.')
+  if (rows.length !== uniqueIds.length) {
+    throw new AppError(404, 'NOT_FOUND', 'One or more requested simulations were not found in your authorized scope.')
   }
   for (const row of rows) {
-    await assertSimulationAccess(client, actor, row)
+    try {
+      await assertSimulationAccess(client, actor, row)
+    } catch {
+      // Avoid leaking whether another tenant's simulation ID exists.
+      throw new AppError(404, 'NOT_FOUND', 'One or more requested simulations were not found in your authorized scope.')
+    }
   }
 
   return {

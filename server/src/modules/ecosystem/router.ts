@@ -4,6 +4,8 @@ import { AppError } from '../../lib/errors.ts'
 import { requestMeta } from '../../lib/requestMeta.ts'
 import { parseInput } from '../../lib/validation.ts'
 import { createAuthenticate, requirePermission } from '../../middleware/auth.ts'
+import { createRateLimiter } from '../../middleware/rateLimit.ts'
+import { env } from '../../config/env.ts'
 import type { EcosystemActor } from './access.ts'
 import {
   createCampaign,
@@ -76,11 +78,23 @@ export function createDigitalTwinRouter(deps: EcosystemRouterDeps): Router {
     res.json(await getSimulationDetail(client, actorOf(req), id))
   })
 
-  router.post('/simulations', async (req, res) => {
-    const input = parseInput(runSimulationSchema, req.body)
-    const result = await runAndMaybeSaveSimulation(client, actorOf(req), input, requestMeta(req), now())
-    res.status(result.saved ? 201 : 200).json(result)
-  })
+  router.post(
+    '/simulations',
+    ...(env.NODE_ENV !== 'test'
+      ? [
+          createRateLimiter({
+            windowMs: 60 * 60 * 1000,
+            limit: 30,
+            keyGenerator: req => req.auth?.userId ?? req.ip ?? 'anonymous',
+          }),
+        ]
+      : []),
+    async (req, res) => {
+      const input = parseInput(runSimulationSchema, req.body)
+      const result = await runAndMaybeSaveSimulation(client, actorOf(req), input, requestMeta(req), now())
+      res.status(result.saved ? 201 : 200).json(result)
+    },
+  )
 
   router.post('/simulations/compare', async (req, res) => {
     const input = parseInput(compareSimulationsSchema, req.body)
@@ -127,10 +141,23 @@ export function createCampaignsRouter(deps: EcosystemRouterDeps): Router {
     res.json(await getCampaignDetail(client, actorOf(req), id))
   })
 
-  router.post('/', requirePermission('donations.manage'), async (req, res) => {
-    const input = parseInput(createCampaignSchema, req.body)
-    res.status(201).json(await createCampaign(client, actorOf(req), input, requestMeta(req)))
-  })
+  router.post(
+    '/',
+    requirePermission('donations.manage'),
+    ...(env.NODE_ENV !== 'test'
+      ? [
+          createRateLimiter({
+            windowMs: 60 * 60 * 1000,
+            limit: 10,
+            keyGenerator: req => req.auth?.userId ?? req.ip ?? 'anonymous',
+          }),
+        ]
+      : []),
+    async (req, res) => {
+      const input = parseInput(createCampaignSchema, req.body)
+      res.status(201).json(await createCampaign(client, actorOf(req), input, requestMeta(req)))
+    },
+  )
 
   router.patch('/:id/status', requirePermission('donations.manage'), async (req, res) => {
     const { id } = parseInput(campaignIdParamSchema, req.params)

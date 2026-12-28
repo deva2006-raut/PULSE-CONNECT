@@ -8,11 +8,7 @@ export interface EcosystemActor {
 }
 
 export function isAdminActor(actor: EcosystemActor): boolean {
-  return (
-    actor.roles.includes('ADMIN') ||
-    actor.permissions.includes('requests.read.any') ||
-    actor.permissions.includes('users.manage')
-  )
+  return actor.roles.includes('ADMIN') || actor.permissions.includes('requests.read.any')
 }
 
 export async function getActiveHospitalIdsForActor(client: PrismaClient, userId: string): Promise<string[]> {

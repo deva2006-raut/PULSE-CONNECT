@@ -127,9 +127,22 @@ export async function createCampaign(
     throw new AppError(400, 'VALIDATION_ERROR', 'Campaign end time must be after start time.')
   }
 
+  if (input.organizerHospitalId && input.organizerBloodBankId) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Specify either organizerHospitalId or organizerBloodBankId, not both.')
+  }
+
   const admin = isAdminActor(actor)
   let organizerHospitalId = input.organizerHospitalId ?? null
   let organizerBloodBankId = input.organizerBloodBankId ?? null
+
+  if (organizerHospitalId) {
+    const exists = await client.hospital.findUnique({ where: { id: organizerHospitalId }, select: { id: true } })
+    if (!exists) throw new AppError(404, 'NOT_FOUND', 'Organizer hospital not found.')
+  }
+  if (organizerBloodBankId) {
+    const exists = await client.bloodBank.findUnique({ where: { id: organizerBloodBankId }, select: { id: true } })
+    if (!exists) throw new AppError(404, 'NOT_FOUND', 'Organizer blood bank not found.')
+  }
 
   if (!admin) {
     const [hospitalIds, bankIds] = await Promise.all([
@@ -496,6 +509,9 @@ export async function updateRegistrationStatus(
   if (!campaign) throw new AppError(404, 'NOT_FOUND', 'Campaign not found.')
   if (!(await canManageCampaign(client, actor, campaign))) {
     throw new AppError(403, 'FORBIDDEN', 'You are not authorized to confirm attendance for this campaign.')
+  }
+  if (campaign.status === 'CANCELLED' && input.status === 'ATTENDED') {
+    throw new AppError(409, 'CONFLICT', 'Cannot confirm attendance on a cancelled campaign.')
   }
 
   const registration = await client.campaignRegistration.findFirst({
