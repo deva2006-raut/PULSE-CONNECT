@@ -17,6 +17,7 @@ const DEFAULT_TARGET = new THREE.Vector3(0, 1.5, 0.9)
 export default function HospitalCampus3D({ darkMode = false }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const [webglOk] = useState(() => (typeof window !== 'undefined' ? isWebGLAvailable() : false))
+  const [contextLost, setContextLost] = useState(false)
   const [floorFilter, setFloorFilter] = useState<0 | 1 | 2 | 3>(0)
   const [selectedZone, setSelectedZone] = useState<HospitalZone3D>(DEMO_HOSPITAL_ZONES[0]!)
   const desiredCam = useRef(DEFAULT_CAM.clone())
@@ -134,6 +135,15 @@ export default function HospitalCampus3D({ darkMode = false }: Props) {
       if (match) setSelectedZone(match)
     }
     renderer.domElement.addEventListener('pointerdown', onPointerDown)
+    const onContextLost = (e: Event) => {
+      e.preventDefault()
+      setContextLost(true)
+    }
+    const onContextRestored = () => {
+      setContextLost(false)
+    }
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost)
+    renderer.domElement.addEventListener('webglcontextrestored', onContextRestored)
 
     const resizeObserver = new ResizeObserver(() => {
       const nextW = Math.max(300, container.clientWidth)
@@ -147,6 +157,7 @@ export default function HospitalCampus3D({ darkMode = false }: Props) {
     let frameId = 0
     const animate = () => {
       frameId = requestAnimationFrame(animate)
+      if (document.hidden) return
       if (transitioning.current) {
         const alpha = reducedMotion ? 1 : 0.08
         camera.position.lerp(desiredCam.current, alpha)
@@ -164,6 +175,8 @@ export default function HospitalCampus3D({ darkMode = false }: Props) {
       cancelAnimationFrame(frameId)
       resizeObserver.disconnect()
       renderer.domElement.removeEventListener('pointerdown', onPointerDown)
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost)
+      renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored)
       controls.dispose()
       for (const item of disposables) item.dispose()
       renderer.dispose()
@@ -194,20 +207,27 @@ export default function HospitalCampus3D({ darkMode = false }: Props) {
       </div>
 
       <div className="live-grid two" style={{ gridTemplateColumns: 'minmax(0, 1.8fr) minmax(260px, 1fr)' }}>
-        <div
-          ref={containerRef}
-          role="img"
-          aria-label="Interactive 3D synthetic hospital campus layout with 3 floors and 10 selectable zones."
-          style={{
-            width: '100%',
-            height: 410,
-            borderRadius: 'var(--pc-radius-lg)',
-            overflow: 'hidden',
-            border: '1px solid var(--pc-border)',
-            background: darkMode ? '#07161f' : '#eef4f8',
-            touchAction: 'none',
-          }}
-        />
+        {!webglOk || contextLost ? (
+          <div className="state-box warn" role="status">
+            <strong>{contextLost ? 'WebGL graphics context was interrupted' : 'WebGL is unavailable in this browser'}</strong>
+            <span>Use the floor filter and keyboard-accessible zone list on the right to inspect all 10 hospital zones.</span>
+          </div>
+        ) : (
+          <div
+            ref={containerRef}
+            role="img"
+            aria-label="Interactive 3D synthetic hospital campus layout with 3 floors and 10 selectable zones."
+            style={{
+              width: '100%',
+              height: 410,
+              borderRadius: 'var(--pc-radius-lg)',
+              overflow: 'hidden',
+              border: '1px solid var(--pc-border)',
+              background: darkMode ? '#07161f' : '#eef4f8',
+              touchAction: 'none',
+            }}
+          />
+        )}
 
         <div className="live-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <StatusBadge tone="warning">SYNTHETIC DEMONSTRATION LAYOUT</StatusBadge>

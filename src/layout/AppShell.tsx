@@ -1,24 +1,27 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import {
   Activity, ArrowRight, Bell, Bot, Box, Building2, CalendarHeart, Compass, Droplets, FileText, LayoutDashboard, Menu, Moon, Radar, ShieldCheck, Sun, TrendingUp, UsersRound, X,
 } from 'lucide-react'
 import type { UserPublic } from '../api/client.ts'
 import { label } from '../api/format.ts'
+import { LoadingSkeleton } from '../components/ui/LoadingSkeleton.tsx'
 import SosLive from '../features/sos/SosLive.tsx'
 import OrgLive from '../features/org/OrgLive.tsx'
 import OverviewLive from '../features/overview/OverviewLive.tsx'
 import DonorProfileLive from '../features/donor/DonorProfileLive.tsx'
 import HospitalsLive from '../features/directory/HospitalsLive.tsx'
-import AdminConsole from '../features/admin/AdminConsole.tsx'
-import AssistantLive from '../features/assistant/AssistantLive.tsx'
-import PredictiveIntelligenceLive from '../features/analytics/PredictiveIntelligenceLive.tsx'
-import CampaignsLive from '../features/ecosystem/CampaignsLive.tsx'
-import CommandCenterLive from '../features/ecosystem/CommandCenterLive.tsx'
-import CommandCenter3DLive from '../features/command3d/CommandCenter3DLive.tsx'
-import DigitalTwinLive from '../features/ecosystem/DigitalTwinLive.tsx'
-import ResourceRouterLive from '../features/ecosystem/ResourceRouterLive.tsx'
-import DocumentsLive from '../features/documents/DocumentsLive.tsx'
 import AccountLive from '../features/account/AccountLive.tsx'
+
+// Route-level lazy loading keeps Three.js and heavy analytics/AI modules out of the initial bundle.
+const AdminConsole = lazy(() => import('../features/admin/AdminConsole.tsx'))
+const AssistantLive = lazy(() => import('../features/assistant/AssistantLive.tsx'))
+const PredictiveIntelligenceLive = lazy(() => import('../features/analytics/PredictiveIntelligenceLive.tsx'))
+const CampaignsLive = lazy(() => import('../features/ecosystem/CampaignsLive.tsx'))
+const CommandCenterLive = lazy(() => import('../features/ecosystem/CommandCenterLive.tsx'))
+const CommandCenter3DLive = lazy(() => import('../features/command3d/CommandCenter3DLive.tsx'))
+const DigitalTwinLive = lazy(() => import('../features/ecosystem/DigitalTwinLive.tsx'))
+const ResourceRouterLive = lazy(() => import('../features/ecosystem/ResourceRouterLive.tsx'))
+const DocumentsLive = lazy(() => import('../features/documents/DocumentsLive.tsx'))
 import {
   canViewAdmin,
   canViewCommand3D,
@@ -194,24 +197,26 @@ function AppShellInner({
         </header>
 
         <div className="content">
-          {view === 'overview' && <OverviewLive user={user} onNavigate={onNavigate} />}
-          {view === 'requests' && (
-            <SosLive user={user} focusRequestId={focusRequestId} focusCreate={focusCreate} onFocusHandled={onFocusHandled} />
-          )}
-          {view === 'donor' && <DonorProfileLive user={user} onNavigate={onNavigate} />}
-          {view === 'facilities' && <OrgLive user={user} />}
-          {view === 'directory' && <HospitalsLive />}
-          {view === 'admin' && <AdminConsole user={user} />}
-          {view === 'predictive' && <PredictiveIntelligenceLive user={user} />}
-          {view === 'digital-twin' && <DigitalTwinLive />}
-          {view === 'resource-router' && <ResourceRouterLive />}
-          {view === 'campaigns' && <CampaignsLive user={user} />}
-          {view === 'command-center' && <CommandCenterLive />}
-          {view === 'command-3d' && <CommandCenter3DLive darkMode={darkMode} />}
-          {view === 'documents' && <DocumentsLive user={user} />}
-          {view === 'notifications' && <NotificationsLive onOpenRequest={requestId => onNavigate('requests', { requestId })} />}
-          {view === 'assistant' && <AssistantLive user={user} onNavigate={onNavigate} />}
-          {view === 'account' && <AccountLive user={user} />}
+          <Suspense fallback={<LoadingSkeleton label="Loading workspace module" cards={3} />}>
+            {view === 'overview' && <OverviewLive user={user} onNavigate={onNavigate} />}
+            {view === 'requests' && (
+              <SosLive user={user} focusRequestId={focusRequestId} focusCreate={focusCreate} onFocusHandled={onFocusHandled} />
+            )}
+            {view === 'donor' && <DonorProfileLive user={user} onNavigate={onNavigate} />}
+            {view === 'facilities' && <OrgLive user={user} />}
+            {view === 'directory' && <HospitalsLive />}
+            {view === 'admin' && <AdminConsole user={user} />}
+            {view === 'predictive' && <PredictiveIntelligenceLive user={user} />}
+            {view === 'digital-twin' && <DigitalTwinLive />}
+            {view === 'resource-router' && <ResourceRouterLive />}
+            {view === 'campaigns' && <CampaignsLive user={user} />}
+            {view === 'command-center' && <CommandCenterLive />}
+            {view === 'command-3d' && <CommandCenter3DLive darkMode={darkMode} />}
+            {view === 'documents' && <DocumentsLive user={user} />}
+            {view === 'notifications' && <NotificationsLive onOpenRequest={requestId => onNavigate('requests', { requestId })} />}
+            {view === 'assistant' && <AssistantLive user={user} onNavigate={onNavigate} />}
+            {view === 'account' && <AccountLive user={user} />}
+          </Suspense>
         </div>
       </main>
     </div>

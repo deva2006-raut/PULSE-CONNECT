@@ -28,6 +28,7 @@ export default function HealthcareNetwork3D({
 }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const [webglOk] = useState(() => (typeof window !== 'undefined' ? isWebGLAvailable() : false))
+  const [contextLost, setContextLost] = useState(false)
   const desiredCamPos = useRef(DEFAULT_CAM_POS.clone())
   const desiredTarget = useRef(DEFAULT_TARGET.clone())
   const isTransitioning = useRef(false)
@@ -220,6 +221,15 @@ export default function HealthcareNetwork3D({
       }
     }
     renderer.domElement.addEventListener('pointerdown', handlePointerDown)
+    const handleContextLost = (e: Event) => {
+      e.preventDefault()
+      setContextLost(true)
+    }
+    const handleContextRestored = () => {
+      setContextLost(false)
+    }
+    renderer.domElement.addEventListener('webglcontextlost', handleContextLost)
+    renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored)
 
     // Resize handler
     const resizeObserver = new ResizeObserver(() => {
@@ -235,6 +245,8 @@ export default function HealthcareNetwork3D({
     const clock = new THREE.Clock()
     const animate = () => {
       frameId = requestAnimationFrame(animate)
+      // Pause rendering work when the browser tab is hidden to save GPU/battery.
+      if (document.hidden) return
       const t = clock.getElapsedTime()
 
       if (isTransitioning.current) {
@@ -262,16 +274,18 @@ export default function HealthcareNetwork3D({
       cancelAnimationFrame(frameId)
       resizeObserver.disconnect()
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown)
+      renderer.domElement.removeEventListener('webglcontextlost', handleContextLost)
+      renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored)
       controls.dispose()
       for (const item of disposables) item.dispose()
       renderer.dispose()
     }
   }, [webglOk, nodes, edges, selectedId, darkMode])
 
-  if (!webglOk) {
+  if (!webglOk || contextLost) {
     return (
       <div className="state-box warn" role="status">
-        <strong>WebGL is unavailable in this browser</strong>
+        <strong>{contextLost ? 'WebGL graphics context was interrupted' : 'WebGL is unavailable in this browser'}</strong>
         <span>Select facilities from the accessible list below or switch to the Geographic Map tab.</span>
       </div>
     )
