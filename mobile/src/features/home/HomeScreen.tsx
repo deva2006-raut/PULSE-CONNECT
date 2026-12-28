@@ -67,27 +67,79 @@ export default function HomeScreen() {
             </View>
           </Card>
 
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
-            <Card onPress={() => router.push('/app/campaigns' as never)} padding={10} shadow="none" accessibilityLabel="Open Donation Campaigns" style={{ minWidth: 140, flexGrow: 1 }}>
-              <AppText variant="caption" color="primary">Community</AppText>
-              <AppText variant="bodyStrong">Campaigns</AppText>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 }}>
+            <Card
+              onPress={() => router.push('/app/campaigns' as never)}
+              padding={12}
+              shadow="none"
+              accessibilityLabel="Open Donation Campaigns"
+              style={{ minWidth: 148, flexGrow: 1, minHeight: 68 }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View style={{ width: 32, height: 32, borderRadius: 9, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name="heart-outline" size={16} color={c.primary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <AppText variant="caption" color="primary">Community</AppText>
+                  <AppText variant="bodyStrong">Campaigns</AppText>
+                </View>
+              </View>
             </Card>
             {canAnalytics && (
-              <Card onPress={() => router.push('/app/digital-twin' as never)} padding={10} shadow="none" accessibilityLabel="Open Digital Twin" style={{ minWidth: 140, flexGrow: 1 }}>
-                <AppText variant="caption" color="secondary">Simulated</AppText>
-                <AppText variant="bodyStrong">Digital Twin</AppText>
+              <Card
+                onPress={() => router.push('/app/digital-twin' as never)}
+                padding={12}
+                shadow="none"
+                accessibilityLabel="Open Digital Twin"
+                style={{ minWidth: 148, flexGrow: 1, minHeight: 68 }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <View style={{ width: 32, height: 32, borderRadius: 9, backgroundColor: c.warningSoft, alignItems: 'center', justifyContent: 'center' }}>
+                    <Ionicons name="pulse-outline" size={16} color={c.warning} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <AppText variant="caption" color="secondary">Simulated</AppText>
+                    <AppText variant="bodyStrong">Digital Twin</AppText>
+                  </View>
+                </View>
               </Card>
             )}
             {canRoute && (
-              <Card onPress={() => router.push('/app/resource-router' as never)} padding={10} shadow="none" accessibilityLabel="Open Resource Router" style={{ minWidth: 140, flexGrow: 1 }}>
-                <AppText variant="caption" color="secondary">Advisory</AppText>
-                <AppText variant="bodyStrong">Resource Router</AppText>
+              <Card
+                onPress={() => router.push('/app/resource-router' as never)}
+                padding={12}
+                shadow="none"
+                accessibilityLabel="Open Resource Router"
+                style={{ minWidth: 148, flexGrow: 1, minHeight: 68 }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <View style={{ width: 32, height: 32, borderRadius: 9, backgroundColor: c.infoSoft, alignItems: 'center', justifyContent: 'center' }}>
+                    <Ionicons name="compass-outline" size={16} color={c.info} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <AppText variant="caption" color="secondary">Advisory</AppText>
+                    <AppText variant="bodyStrong">Resource Router</AppText>
+                  </View>
+                </View>
               </Card>
             )}
             {canAnalytics && (
-              <Card onPress={() => router.push('/app/command-center' as never)} padding={10} shadow="none" accessibilityLabel="Open Command Center" style={{ minWidth: 140, flexGrow: 1 }}>
-                <AppText variant="caption" color="secondary">Aggregate</AppText>
-                <AppText variant="bodyStrong">Command Center</AppText>
+              <Card
+                onPress={() => router.push('/app/command-center' as never)}
+                padding={12}
+                shadow="none"
+                accessibilityLabel="Open Command Center"
+                style={{ minWidth: 148, flexGrow: 1, minHeight: 68 }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <View style={{ width: 32, height: 32, borderRadius: 9, backgroundColor: c.navySoft, alignItems: 'center', justifyContent: 'center' }}>
+                    <Ionicons name="analytics-outline" size={16} color={c.navy} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <AppText variant="caption" color="secondary">Aggregate</AppText>
+                    <AppText variant="bodyStrong">Command Center</AppText>
+                  </View>
+                </View>
               </Card>
             )}
           </View>

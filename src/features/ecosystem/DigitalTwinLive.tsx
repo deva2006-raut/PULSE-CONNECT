@@ -1,5 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Activity, AlertTriangle, GitCompare, RefreshCw, Sliders } from 'lucide-react'
+import { Activity, AlertTriangle, CheckCircle2, FlaskConical, GitCompare, RefreshCw, Sliders } from 'lucide-react'
+import { EmptyState } from '../../components/ui/EmptyState.tsx'
+import { LoadingSkeleton } from '../../components/ui/LoadingSkeleton.tsx'
+import { MetricCard } from '../../components/ui/MetricCard.tsx'
+import { PageHeader } from '../../components/ui/PageHeader.tsx'
+import { StatusBadge } from '../../components/ui/StatusBadge.tsx'
 import {
   compareDigitalTwinSimulations,
   getDigitalTwinOverview,
@@ -9,6 +14,12 @@ import {
   type RunSimulationResponse,
   type SimulationListItem,
 } from './api.ts'
+
+function riskTone(level: string): 'success' | 'warning' | 'critical' | 'info' {
+  if (level === 'CRITICAL') return 'critical'
+  if (level === 'HIGH' || level === 'MODERATE') return 'warning'
+  return 'success'
+}
 
 export default function DigitalTwinLive() {
   const [overview, setOverview] = useState<DigitalTwinOverviewResponse | null>(null)
@@ -89,18 +100,22 @@ export default function DigitalTwinLive() {
     }
   }
 
+  const maxChartStock = latest
+    ? Math.max(1, ...latest.simulation.daily.map(d => Math.max(d.projectedStock, d.projectedDemand)))
+    : 1
+
   return (
-    <section className="live-page" aria-label="Healthcare Digital Twin">
-      <div className="live-head">
-        <div>
-          <span className="data-pill stale">SIMULATED vs LIVE/HISTORICAL</span>
-          <h1>Healthcare Digital Twin</h1>
-          <p>Run deterministic what-if demand, inflow and expiry scenarios without changing live hospital or blood bank records.</p>
-        </div>
-        <button className="outline" type="button" onClick={() => void load()} disabled={loading}>
-          <RefreshCw size={15} /> Refresh baseline
-        </button>
-      </div>
+    <section className="pc-page" aria-label="Healthcare Digital Twin">
+      <PageHeader
+        badge={<StatusBadge tone="warning" icon={<FlaskConical size={11} />}>SIMULATED vs LIVE/HISTORICAL</StatusBadge>}
+        title="Healthcare Digital Twin"
+        subtitle="Model demand surges, supply inflows, and expiry shocks deterministically without modifying live hospital or blood bank records."
+        actions={
+          <button className="outline" type="button" onClick={() => void load()} disabled={loading}>
+            <RefreshCw size={15} /> Refresh baseline
+          </button>
+        }
+      />
 
       {error && (
         <div className="state-box error" role="alert">
@@ -109,32 +124,34 @@ export default function DigitalTwinLive() {
       )}
 
       {loading ? (
-        <div className="state-box" role="status"><strong>Loading Digital Twin</strong>Fetching authorized facility baseline...</div>
+        <LoadingSkeleton label="Loading Digital Twin baseline" cards={5} />
       ) : overview && (
         <>
           <div className="live-card">
             <div className="live-card-head">
-              <strong><Activity size={16} /> {overview.facility.name}</strong>
-              <span className="data-pill live">LIVE / HISTORICAL BASELINE</span>
+              <h3><Activity size={15} style={{ verticalAlign: 'text-bottom', marginRight: 6 }} />{overview.facility.name}</h3>
+              <StatusBadge tone="success" icon={<CheckCircle2 size={11} />}>LIVE / HISTORICAL BASELINE</StatusBadge>
             </div>
-            <div className="metric-grid" style={{ marginTop: 12 }}>
-              <div className="metric-box"><small>Available units</small><strong>{overview.baseline.availableUnits}</strong></div>
-              <div className="metric-box"><small>Reserved units</small><strong>{overview.baseline.reservedUnits}</strong></div>
-              <div className="metric-box"><small>Quarantined</small><strong>{overview.baseline.quarantinedUnits}</strong></div>
-              <div className="metric-box"><small>Near expiry (7d)</small><strong>{overview.baseline.nearExpiryUnits}</strong></div>
-              <div className="metric-box"><small>Baseline daily demand</small><strong>{overview.baseline.baselineDailyDemand}</strong></div>
+            <div className="pc-metric-grid">
+              <MetricCard label="Available units" value={overview.baseline.availableUnits} tone="info" />
+              <MetricCard label="Reserved units" value={overview.baseline.reservedUnits} />
+              <MetricCard label="Quarantined" value={overview.baseline.quarantinedUnits} />
+              <MetricCard
+                label="Near expiry (7d)"
+                value={overview.baseline.nearExpiryUnits}
+                tone={overview.baseline.nearExpiryUnits > 0 ? 'warning' : 'neutral'}
+              />
+              <MetricCard label="Baseline daily demand" value={overview.baseline.baselineDailyDemand} hint="14-day rolling average" />
             </div>
-            <p className="live-muted" style={{ marginTop: 8 }}>
-              Advisory only — no automated inventory, reservation, transfer or dispatch action is executed.
-            </p>
+            <p className="live-note">Advisory simulation only — no automated inventory, reservation, transfer, or dispatch action is executed.</p>
           </div>
 
           <form className="live-card" onSubmit={handleRun}>
             <div className="live-card-head">
-              <strong><Sliders size={16} /> Run what-if simulation</strong>
-              <span className="data-pill demo">SIMULATED OUTPUT</span>
+              <h3><Sliders size={15} style={{ verticalAlign: 'text-bottom', marginRight: 6 }} />Run what-if simulation</h3>
+              <StatusBadge tone="warning" icon={<FlaskConical size={11} />}>SIMULATED OUTPUT</StatusBadge>
             </div>
-            <div className="live-form-grid" style={{ marginTop: 12 }}>
+            <div className="live-form-grid">
               <label>
                 Scenario name
                 <input value={name} onChange={e => setName(e.target.value)} required minLength={3} maxLength={140} />
@@ -175,44 +192,70 @@ export default function DigitalTwinLive() {
                 </>
               )}
             </div>
-            <div style={{ marginTop: 14 }}>
-              <button className="primary" type="submit" disabled={running}>
-                {running ? 'Running simulation...' : 'Run & save simulation'}
-              </button>
-            </div>
+            <button className="primary" type="submit" disabled={running}>
+              {running ? 'Running simulation...' : 'Run & save simulation'}
+            </button>
           </form>
 
           {latest && (
             <div className="live-card">
               <div className="live-card-head">
-                <strong>Latest result: {latest.name}</strong>
-                <span className="data-pill stale">SIMULATED · {latest.simulation.dataMode}</span>
+                <h3>Result: {latest.name}</h3>
+                <StatusBadge tone={riskTone(latest.simulation.summary.riskLevel)}>
+                  SIMULATED · {latest.simulation.dataMode} · {latest.simulation.summary.riskLevel}
+                </StatusBadge>
               </div>
-              <div className="metric-grid" style={{ marginTop: 12 }}>
-                <div className="metric-box"><small>Risk level</small><strong>{latest.simulation.summary.riskLevel}</strong></div>
-                <div className="metric-box"><small>Start → End units</small><strong>{latest.simulation.summary.startingUnits} → {latest.simulation.summary.endingUnits}</strong></div>
-                <div className="metric-box"><small>Peak shortage</small><strong>{latest.simulation.summary.peakShortageUnits}</strong></div>
-                <div className="metric-box"><small>Days to depletion</small><strong>{latest.simulation.summary.daysUntilDepletion ?? 'None'}</strong></div>
-                <div className="metric-box"><small>Utilization peak</small><strong>{latest.simulation.summary.utilizationPeakPercent}%</strong></div>
+              <div className="pc-metric-grid">
+                <MetricCard label="Risk level" value={latest.simulation.summary.riskLevel} tone={riskTone(latest.simulation.summary.riskLevel)} />
+                <MetricCard label="Start → End" value={`${latest.simulation.summary.startingUnits} → ${latest.simulation.summary.endingUnits}`} hint="units" />
+                <MetricCard label="Peak shortage" value={latest.simulation.summary.peakShortageUnits} tone={latest.simulation.summary.peakShortageUnits > 0 ? 'critical' : 'success'} />
+                <MetricCard label="Days to depletion" value={latest.simulation.summary.daysUntilDepletion ?? 'None'} />
+                <MetricCard label="Utilization peak" value={`${latest.simulation.summary.utilizationPeakPercent}%`} />
+              </div>
+
+              <div className="pc-chart-wrap" aria-label="Simulated daily projected stock chart">
+                <p className="live-note" style={{ marginBottom: 6 }}>
+                  Projected daily stock (teal = stock remaining, red = shortage day). Values are strictly SIMULATED.
+                </p>
+                <div className="pc-chart-bars">
+                  {latest.simulation.daily.slice(0, 14).map(point => {
+                    const heightPct = Math.max(6, Math.round((point.projectedStock / maxChartStock) * 100))
+                    const hasShortage = point.shortageUnits > 0
+                    return (
+                      <div className="pc-chart-col" key={point.day} title={`Day ${point.day} (${point.date}): stock ${point.projectedStock}, demand ${point.projectedDemand}, shortage ${point.shortageUnits}`}>
+                        <span className="pc-chart-val">{point.projectedStock}</span>
+                        <div
+                          className={`pc-chart-bar ${hasShortage ? 'shortage' : ''}`.trim()}
+                          style={{ height: `${heightPct}px` }}
+                        />
+                        <span className="pc-chart-label">D{point.day}</span>
+                      </div>
+                    )
+                  })}
+                </div>
               </div>
             </div>
           )}
 
           <div className="live-card">
             <div className="live-card-head">
-              <strong>Simulation history ({history.length})</strong>
+              <h3>Simulation history ({history.length})</h3>
               <button className="outline" type="button" disabled={selectedCompare.length < 2} onClick={() => void handleCompare()}>
                 <GitCompare size={14} /> Compare selected ({selectedCompare.length})
               </button>
             </div>
             {history.length === 0 ? (
-              <p className="live-muted" style={{ marginTop: 10 }}>No saved simulations yet. Run a scenario above to compare options.</p>
+              <EmptyState
+                icon={<FlaskConical size={22} />}
+                title="No saved simulations yet"
+                description="Run a scenario above to store and compare simulated inventory trajectories."
+              />
             ) : (
-              <div className="live-table-wrap" style={{ marginTop: 10 }}>
+              <div className="live-table-wrap">
                 <table className="live-table">
                   <thead>
                     <tr>
-                      <th>Select</th>
+                      <th>Compare</th>
                       <th>Scenario</th>
                       <th>Mode</th>
                       <th>Horizon</th>
@@ -232,10 +275,10 @@ export default function DigitalTwinLive() {
                             aria-label={`Select ${sim.name} for comparison`}
                           />
                         </td>
-                        <td><strong>{sim.name}</strong><br /><small>{new Date(sim.createdAt).toLocaleString()}</small></td>
-                        <td><span className="data-pill stale">SIMULATED · {sim.dataMode}</span></td>
+                        <td><strong>{sim.name}</strong><small>{new Date(sim.createdAt).toLocaleString()}</small></td>
+                        <td><StatusBadge tone="warning">SIMULATED · {sim.dataMode}</StatusBadge></td>
                         <td>{sim.horizonDays}d</td>
-                        <td>{sim.summary.riskLevel}</td>
+                        <td><StatusBadge tone={riskTone(sim.summary.riskLevel)}>{sim.summary.riskLevel}</StatusBadge></td>
                         <td>{sim.summary.endingUnits}</td>
                         <td>{sim.summary.peakShortageUnits}</td>
                       </tr>
@@ -249,16 +292,18 @@ export default function DigitalTwinLive() {
           {compared && (
             <div className="live-card">
               <div className="live-card-head">
-                <strong>What-if comparison</strong>
-                <span className="data-pill stale">SIMULATED ONLY</span>
+                <h3>What-if comparison</h3>
+                <StatusBadge tone="warning">SIMULATED ONLY</StatusBadge>
               </div>
-              <div className="metric-grid" style={{ marginTop: 12 }}>
+              <div className="pc-metric-grid">
                 {compared.map(item => (
-                  <div className="metric-box" key={item.id}>
-                    <small>{item.name} ({item.dataMode})</small>
-                    <strong>{item.summary.riskLevel} · {item.summary.endingUnits}u</strong>
-                    <small>Peak shortage: {item.summary.peakShortageUnits} · Depletion: {item.summary.daysUntilDepletion ?? 'None'}</small>
-                  </div>
+                  <MetricCard
+                    key={item.id}
+                    label={`${item.name} (${item.dataMode})`}
+                    value={`${item.summary.endingUnits}u`}
+                    hint={`Risk: ${item.summary.riskLevel} · Peak shortage: ${item.summary.peakShortageUnits} · Depletion: ${item.summary.daysUntilDepletion ?? 'None'}`}
+                    tone={riskTone(item.summary.riskLevel)}
+                  />
                 ))}
               </div>
             </div>

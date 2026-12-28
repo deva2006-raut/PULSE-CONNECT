@@ -1,6 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { AlertTriangle, CalendarHeart, Plus, RefreshCw } from 'lucide-react'
+import { AlertTriangle, CalendarHeart, CheckCircle2, Plus, RefreshCw } from 'lucide-react'
 import type { UserPublic } from '../../api/client.ts'
+import { EmptyState } from '../../components/ui/EmptyState.tsx'
+import { LoadingSkeleton } from '../../components/ui/LoadingSkeleton.tsx'
+import { PageHeader } from '../../components/ui/PageHeader.tsx'
+import { StatusBadge } from '../../components/ui/StatusBadge.tsx'
 import {
   createCommunityCampaign,
   getCampaignDetailApi,
@@ -11,6 +15,13 @@ import {
   type CampaignDetailResponse,
   type CampaignItem,
 } from './api.ts'
+
+function campaignTone(status: string): 'success' | 'info' | 'warning' | 'neutral' {
+  if (status === 'ACTIVE') return 'success'
+  if (status === 'PLANNED') return 'info'
+  if (status === 'CANCELLED') return 'warning'
+  return 'neutral'
+}
 
 export default function CampaignsLive({ user }: { user: UserPublic }) {
   const canCreate = user.permissions.includes('donations.manage') || user.roles.includes('ADMIN')
@@ -117,32 +128,32 @@ export default function CampaignsLive({ user }: { user: UserPublic }) {
   }
 
   return (
-    <section className="live-page" aria-label="Community Donation Campaigns">
-      <div className="live-head">
-        <div>
-          <span className="data-pill live">VERIFIED COUNTS ONLY</span>
-          <h1>Community Donation Campaigns</h1>
-          <p>Discover and manage blood donation drives with explicit participation consent and audit history.</p>
-        </div>
-        <div className="live-head-actions">
-          {canCreate && (
-            <button className="primary" type="button" onClick={() => setShowCreate(!showCreate)}>
-              <Plus size={15} /> New campaign
+    <section className="pc-page" aria-label="Community Donation Campaigns">
+      <PageHeader
+        badge={<StatusBadge tone="success" icon={<CheckCircle2 size={11} />}>VERIFIED COUNTS ONLY</StatusBadge>}
+        title="Community Donation Campaigns"
+        subtitle="Discover and manage blood donation drives with explicit participation consent, withdrawal controls, and audit history."
+        actions={
+          <>
+            {canCreate && (
+              <button className="primary" type="button" onClick={() => setShowCreate(!showCreate)}>
+                <Plus size={15} /> New campaign
+              </button>
+            )}
+            <button className="outline" type="button" onClick={() => void load()} disabled={loading}>
+              <RefreshCw size={15} /> Refresh
             </button>
-          )}
-          <button className="outline" type="button" onClick={() => void load()} disabled={loading}>
-            <RefreshCw size={15} /> Refresh
-          </button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
-      {notice && <p className="live-muted">{notice}</p>}
+      {notice && <p className="live-note" style={{ marginTop: 0 }}>{notice}</p>}
       {error && <div className="state-box error" role="alert"><AlertTriangle size={16} /> <span>{error}</span></div>}
 
       {showCreate && canCreate && (
         <form className="live-card" onSubmit={handleCreate}>
-          <strong>Create donation campaign</strong>
-          <div className="live-form-grid" style={{ marginTop: 12 }}>
+          <h3>Create donation campaign</h3>
+          <div className="live-form-grid">
             <label>Title<input value={title} onChange={e => setTitle(e.target.value)} required minLength={4} /></label>
             <label>Venue<input value={venue} onChange={e => setVenue(e.target.value)} required minLength={3} /></label>
             <label>City<input value={city} onChange={e => setCity(e.target.value)} required /></label>
@@ -150,32 +161,34 @@ export default function CampaignsLive({ user }: { user: UserPublic }) {
             <label>State<input value={stateName} onChange={e => setStateName(e.target.value)} required /></label>
             <label>Target units (goal)<input type="number" min={1} max={10000} value={targetUnits} onChange={e => setTargetUnits(Number(e.target.value))} /></label>
           </div>
-          <div style={{ marginTop: 12 }}>
-            <button className="primary" type="submit">Create campaign</button>
-          </div>
+          <button className="primary" type="submit">Create campaign</button>
         </form>
       )}
 
       {loading ? (
-        <div className="state-box" role="status"><strong>Loading campaigns</strong>Fetching community donation drives...</div>
+        <LoadingSkeleton label="Loading donation campaigns" cards={3} />
       ) : (
         <div className="live-card">
-          <strong><CalendarHeart size={16} /> Campaigns ({items.length})</strong>
+          <h3><CalendarHeart size={15} style={{ verticalAlign: 'text-bottom', marginRight: 6 }} />Campaigns ({items.length})</h3>
           {items.length === 0 ? (
-            <p className="live-muted" style={{ marginTop: 10 }}>No campaigns listed yet.</p>
+            <EmptyState
+              icon={<CalendarHeart size={22} />}
+              title="No campaigns listed yet"
+              description="Authorized hospitals and blood banks can create community blood donation drives from this screen."
+            />
           ) : (
-            <div style={{ display: 'grid', gap: 10, marginTop: 12 }}>
+            <div style={{ display: 'grid', gap: 10 }}>
               {items.map(c => (
-                <article key={c.id} className="metric-box" style={{ textAlign: 'left' }}>
-                  <div className="live-card-head">
+                <article key={c.id} className="pc-list-card">
+                  <div className="live-card-head" style={{ marginBottom: 2 }}>
                     <strong>{c.title}</strong>
-                    <span className="data-pill stale">{c.status}</span>
+                    <StatusBadge tone={campaignTone(c.status)}>{c.status}</StatusBadge>
                   </div>
-                  <p style={{ margin: '4px 0' }}>{c.venue}, {c.city}, {c.state}</p>
-                  <small>
+                  <p className="live-muted" style={{ marginBottom: 2 }}>{c.venue}, {c.city}, {c.state}</p>
+                  <span className="live-note" style={{ marginTop: 0 }}>
                     Registered: {c.progress.registeredCount} · Confirmed attended: {c.progress.confirmedDonations} / Goal: {c.progress.targetUnits}
-                  </small>
-                  <div style={{ marginTop: 8 }}>
+                  </span>
+                  <div style={{ marginTop: 6 }}>
                     <button className="outline" type="button" onClick={() => void openDetail(c.id)}>View details & consent</button>
                   </div>
                 </article>
@@ -188,8 +201,8 @@ export default function CampaignsLive({ user }: { user: UserPublic }) {
       {detail && (
         <div className="live-card">
           <div className="live-card-head">
-            <strong>{detail.campaign.title}</strong>
-            <span className="data-pill stale">{detail.campaign.status}</span>
+            <h3>{detail.campaign.title}</h3>
+            <StatusBadge tone={campaignTone(detail.campaign.status)}>{detail.campaign.status}</StatusBadge>
           </div>
           <p className="live-muted">{detail.campaign.description || 'Community blood donation awareness and volunteer drive.'}</p>
 
@@ -201,7 +214,7 @@ export default function CampaignsLive({ user }: { user: UserPublic }) {
                 </button>
               ) : (
                 <div>
-                  <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+                  <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10, fontSize: 12 }}>
                     <input type="checkbox" checked={consentChecked} onChange={e => setConsentChecked(e.target.checked)} />
                     <span>I explicitly consent to register as a volunteer for this campaign (version campaign-participation-v1).</span>
                   </label>
@@ -214,9 +227,9 @@ export default function CampaignsLive({ user }: { user: UserPublic }) {
           )}
 
           {detail.canManage && (
-            <div style={{ marginTop: 14 }}>
-              <strong>Organizer actions</strong>
-              <div className="live-head-actions" style={{ marginTop: 8 }}>
+            <div style={{ marginTop: 16 }}>
+              <h3>Organizer actions</h3>
+              <div className="live-head-actions">
                 {detail.campaign.status === 'PLANNED' && (
                   <button className="primary" type="button" onClick={() => void handleStatus(detail.campaign.id, 'ACTIVE')}>Activate</button>
                 )}
@@ -227,9 +240,7 @@ export default function CampaignsLive({ user }: { user: UserPublic }) {
                   <button className="outline" type="button" onClick={() => void handleStatus(detail.campaign.id, 'CANCELLED')}>Cancel</button>
                 )}
               </div>
-              <p className="live-muted" style={{ marginTop: 8 }}>
-                Audit entries: {detail.auditHistory.length} · Anonymous volunteer records: {detail.registrations.length}
-              </p>
+              <p className="live-note">Audit entries: {detail.auditHistory.length} · Anonymous volunteer records: {detail.registrations.length}</p>
             </div>
           )}
         </div>

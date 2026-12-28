@@ -32,6 +32,7 @@ import {
 import NotificationsLive from '../features/notifications/NotificationsLive.tsx'
 import { RealtimeProvider, realtimeStatusLabel, useRealtime } from '../features/realtime/RealtimeContext.tsx'
 import './live.css'
+import '../design/milestone-m.css'
 
 function initials(name: string): string {
   const cleaned = name.replace(/\[DEMO\]/gi, '').replace(/[^\p{L}\p{N}\s]/gu, ' ')

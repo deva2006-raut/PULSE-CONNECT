@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, Radar, RefreshCw, ShieldAlert } from 'lucide-react'
+import { AlertTriangle, Radar, Radio, RefreshCw, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { LoadingSkeleton } from '../../components/ui/LoadingSkeleton.tsx'
+import { MetricCard } from '../../components/ui/MetricCard.tsx'
+import { PageHeader } from '../../components/ui/PageHeader.tsx'
+import { StatusBadge } from '../../components/ui/StatusBadge.tsx'
 import { getCommandCenterSummaryApi, type CommandCenterSummary } from './api.ts'
 
 export default function CommandCenterLive() {
@@ -24,59 +28,77 @@ export default function CommandCenterLive() {
   }, [])
 
   return (
-    <section className="live-page" aria-label="Healthcare Command Center">
-      <div className="live-head">
-        <div>
-          <span className="data-pill live">AGGREGATE ONLY · NO PII</span>
-          <h1>Healthcare Command Center</h1>
-          <p>Permission-scoped network operations overview integrating inventory, SOS, campaigns, Predictive Intelligence and TrustGuard advisories.</p>
-        </div>
-        <button className="outline" type="button" onClick={() => void load()} disabled={loading}>
-          <RefreshCw size={15} /> Refresh
-        </button>
-      </div>
+    <section className="pc-page" aria-label="Healthcare Command Center">
+      <PageHeader
+        badge={<StatusBadge tone="info" icon={<ShieldCheck size={11} />}>AGGREGATE ONLY · NO PII</StatusBadge>}
+        title="Healthcare Command Center"
+        subtitle="Permission-scoped network operations overview integrating inventory, SOS activity, campaigns, Predictive Intelligence, and TrustGuard advisories."
+        actions={
+          <button className="outline" type="button" onClick={() => void load()} disabled={loading}>
+            <RefreshCw size={15} /> Refresh
+          </button>
+        }
+      />
 
       {error && <div className="state-box error" role="alert"><AlertTriangle size={16} /> <span>{error}</span></div>}
 
       {loading ? (
-        <div className="state-box" role="status"><strong>Loading Command Center</strong>Aggregating authorized operational status...</div>
+        <LoadingSkeleton label="Loading Command Center summary" cards={4} />
       ) : data && (
         <>
           <div className="live-card">
             <div className="live-card-head">
-              <strong><Radar size={16} /> Scope: {data.scope}</strong>
-              <span className={`data-pill ${data.realtime.freshness === 'LIVE' ? 'live' : 'stale'}`}>
+              <h3><Radar size={15} style={{ verticalAlign: 'text-bottom', marginRight: 6 }} />Scope: {data.scope}</h3>
+              <StatusBadge
+                tone={data.realtime.freshness === 'LIVE' ? 'success' : 'warning'}
+                icon={<Radio size={11} />}
+              >
                 Realtime: {data.realtime.freshness}
-              </span>
+              </StatusBadge>
             </div>
             <p className="live-muted">{data.privacyNotice}</p>
-            <div className="metric-grid" style={{ marginTop: 12 }}>
-              <div className="metric-box"><small>Hospitals</small><strong>{data.hospitals.total}</strong></div>
-              <div className="metric-box"><small>Blood banks</small><strong>{data.bloodBanks.total}</strong></div>
-              <div className="metric-box"><small>Available units</small><strong>{data.bloodBanks.inventory.availableUnits}</strong></div>
-              <div className="metric-box"><small>Near expiry (7d)</small><strong>{data.bloodBanks.inventory.nearExpiryUnits}</strong></div>
-              <div className="metric-box"><small>Open SOS</small><strong>{data.sos.openCount}</strong></div>
-              <div className="metric-box"><small>Transfers</small><strong>{data.networkActivity.transfersTotal}</strong></div>
-              <div className="metric-box"><small>Campaigns</small><strong>{data.campaigns.total}</strong></div>
-              <div className="metric-box"><small>Confirmed donations</small><strong>{data.campaigns.confirmedDonations}</strong></div>
+            <div className="pc-metric-grid">
+              <MetricCard label="Hospitals" value={data.hospitals.total} />
+              <MetricCard label="Blood banks" value={data.bloodBanks.total} />
+              <MetricCard label="Available units" value={data.bloodBanks.inventory.availableUnits} tone="info" />
+              <MetricCard
+                label="Near expiry (7d)"
+                value={data.bloodBanks.inventory.nearExpiryUnits}
+                tone={data.bloodBanks.inventory.nearExpiryUnits > 0 ? 'warning' : 'neutral'}
+              />
+              <MetricCard
+                label="Open SOS"
+                value={data.sos.openCount}
+                tone={data.sos.openCount > 0 ? 'critical' : 'success'}
+              />
+              <MetricCard label="Transfers" value={data.networkActivity.transfersTotal} />
+              <MetricCard label="Campaigns" value={data.campaigns.total} />
+              <MetricCard label="Confirmed donations" value={data.campaigns.confirmedDonations} hint="Verified attended only" />
             </div>
           </div>
 
           <div className="live-card">
-            <strong><ShieldAlert size={16} /> Advisory Intelligence Status</strong>
-            <div className="metric-grid" style={{ marginTop: 12 }}>
-              <div className="metric-box">
-                <small>Shortage indicator</small>
-                <strong>{data.bloodBanks.inventory.lowStockIndicator ? 'ATTENTION' : 'NORMAL'}</strong>
-              </div>
-              <div className="metric-box">
-                <small>Predictive Intelligence</small>
-                <strong>{data.predictive?.available ? 'UNVALIDATED' : 'UNAVAILABLE'}</strong>
-              </div>
-              <div className="metric-box">
-                <small>TrustGuard Advisory</small>
-                <strong>{data.trustGuard.restricted ? 'RESTRICTED' : data.trustGuard.available ? 'INCLUDED' : 'UNAVAILABLE'}</strong>
-              </div>
+            <div className="live-card-head">
+              <h3><ShieldAlert size={15} style={{ verticalAlign: 'text-bottom', marginRight: 6 }} />Advisory Intelligence Status</h3>
+              <StatusBadge tone="neutral">Human approval required</StatusBadge>
+            </div>
+            <div className="pc-metric-grid">
+              <MetricCard
+                label="Shortage indicator"
+                value={data.bloodBanks.inventory.lowStockIndicator ? 'ATTENTION' : 'NORMAL'}
+                tone={data.bloodBanks.inventory.lowStockIndicator ? 'warning' : 'success'}
+              />
+              <MetricCard
+                label="Predictive Intelligence"
+                value={data.predictive?.available ? 'UNVALIDATED' : 'UNAVAILABLE'}
+                hint="Deterministic statistical estimate"
+                tone={data.predictive?.available ? 'warning' : 'neutral'}
+              />
+              <MetricCard
+                label="TrustGuard Advisory"
+                value={data.trustGuard.restricted ? 'RESTRICTED' : data.trustGuard.available ? 'INCLUDED' : 'UNAVAILABLE'}
+                hint={data.trustGuard.restricted ? 'Requires flags.review' : undefined}
+              />
             </div>
           </div>
         </>
