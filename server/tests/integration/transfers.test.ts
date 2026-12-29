@@ -58,7 +58,7 @@ function transferAction(id: string, action: 'approve' | 'reject' | 'dispatch' | 
 
 beforeEach(async () => {
   await resetTestDatabase(testClient)
-  await seedDatabase(testClient, { mode: 'production' })
+  await seedDatabase(testClient, { mode: 'reference' })
 })
 
 afterAll(async () => {

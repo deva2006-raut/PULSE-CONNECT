@@ -21,6 +21,8 @@
     "prisma:migrate:deploy": "prisma migrate deploy",
     "prisma:migrate:status": "prisma migrate status",
     "db:seed": "prisma db seed",
+    "db:seed:reference": "tsx prisma/seed.ts --mode=reference",
+    "db:seed:demo": "tsx prisma/seed.ts --mode=demo",
     "auth:create-admin": "tsx scripts/create-admin.ts",
     "docs:openapi": "tsx scripts/export-openapi.ts"
   },

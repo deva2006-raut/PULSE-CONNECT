@@ -101,6 +101,10 @@ if (env.APP_MODE === 'production' && env.NODE_ENV !== 'production') {
   throw new Error('APP_MODE=production requires NODE_ENV=production')
 }
 
+if (env.NODE_ENV === 'production' && env.APP_MODE !== 'production') {
+  throw new Error('NODE_ENV=production requires APP_MODE=production')
+}
+
 if (env.NODE_ENV === 'production' && (!env.JWT_ACCESS_SECRET || !env.JWT_REFRESH_SECRET)) {
   throw new Error(
     'JWT_ACCESS_SECRET and JWT_REFRESH_SECRET are required in production (minimum 32 characters each).',

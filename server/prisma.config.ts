@@ -7,7 +7,9 @@ export default defineConfig({
   schema: 'prisma/schema.prisma',
   migrations: {
     path: 'prisma/migrations',
-    seed: 'tsx prisma/seed.ts',
+    // `prisma db seed` and `npm run db:seed` are reference-only.
+    // Demo data needs the explicit `npm run db:seed:demo` command.
+    seed: 'tsx prisma/seed.ts --mode=reference',
   },
   datasource: {
     url: env('DATABASE_URL'),
