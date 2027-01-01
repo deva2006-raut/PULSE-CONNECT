@@ -145,9 +145,13 @@
   .live-stat { min-height: auto; }
 }
 @media (max-width: 560px) {
-  /* Keep the mobile topbar inside the viewport; the status pill is hidden on narrow screens. */
-  .topbar .crumbs { min-width: 0; gap: 6px; white-space: nowrap; }
-  .topbar .crumbs .data-pill { display: none; }
+  /* Keep the mobile topbar inside the viewport with a compact visible status indicator. */
+  .topbar .crumbs { flex: 1 1 auto; min-width: 0; gap: 6px; white-space: nowrap; overflow: hidden; }
+  .topbar .crumbs .crumbs-prefix { display: none; }
+  .topbar .crumbs > strong { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar .crumbs .data-pill,
+  .topbar .crumbs .stale-note { display: none; }
+  .topbar .crumbs .mobile-realtime-status { display: inline-flex; }
 }
 
 /* Milestone D: PULSE AI assistant */
@@ -257,6 +261,28 @@
   justify-content: center;
   line-height: 1;
 }
+.crumbs-prefix { display: contents; }
+.mobile-realtime-status {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  min-height: 20px;
+  padding: 2px 7px;
+  border: 1px solid var(--pc-border, #dce5e7);
+  border-radius: 999px;
+  background: var(--pc-surface-muted, #eef2f3);
+  color: var(--pc-text-secondary, #5c6b70);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .2px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.mobile-realtime-status.live { background: var(--pc-success-soft); color: var(--pc-success); border-color: var(--pc-success-border); }
+.mobile-realtime-status.demo,
+.mobile-realtime-status.stale { background: var(--pc-warning-soft, #fff4e5); color: var(--pc-warning, #a15c00); border-color: var(--pc-warning-border, #f0d6a8); }
+.mobile-realtime-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex: 0 0 auto; }
 .data-pill.stale { background: var(--pc-warning-soft, #fff4e5); color: var(--pc-warning, #a15c00); }
 .stale-note { font-size: 10px; color: var(--pc-warning, #a15c00); margin-left: 8px; }
 .live-notice .notice-preview { display: flex; gap: 8px; align-items: flex-start; border-top: 1px solid var(--pc-border, #edf0f1); padding-top: 8px; margin-top: 8px; }
