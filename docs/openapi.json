@@ -7213,7 +7213,7 @@
           "Realtime"
         ],
         "summary": "Read real-time transport capability status",
-        "description": "Requires authentication. Reports LIVE or UNAVAILABLE transport state, tenant id, Redis fan-out configuration (IN_PROCESS fallback when not configured), heartbeat and stale thresholds. Push provider is always NOT_CONFIGURED.",
+        "description": "Requires authentication. Reports LIVE or UNAVAILABLE transport state, tenant id, combined Redis fan-out status and per-connection Redis health, heartbeat and stale thresholds. Push provider is always NOT_CONFIGURED.",
         "security": [
           {
             "bearerAuth": []
@@ -14171,7 +14171,58 @@
             ]
           },
           "redis": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "NOT_CONFIGURED",
+              "CONNECTED",
+              "DEGRADED",
+              "UNAVAILABLE"
+            ]
+          },
+          "redisHealth": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "NOT_CONFIGURED",
+                  "CONNECTED",
+                  "DEGRADED",
+                  "UNAVAILABLE"
+                ]
+              },
+              "publisher": {
+                "type": "string",
+                "enum": [
+                  "CONNECTING",
+                  "CONNECTED",
+                  "DEGRADED",
+                  "CLOSED"
+                ]
+              },
+              "subscriber": {
+                "type": "string",
+                "enum": [
+                  "CONNECTING",
+                  "CONNECTED",
+                  "DEGRADED",
+                  "CLOSED"
+                ]
+              },
+              "subscribed": {
+                "type": "boolean"
+              },
+              "lastErrorAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            }
           },
           "heartbeatMs": {
             "type": [

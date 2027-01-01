@@ -89,7 +89,16 @@ export function createApp(options: AppOptions = {}): Express {
     )
   }
 
-  app.use('/api/v1/health', createHealthRouter({ checkDatabase: options.checkDatabase }))
+  app.use(
+    '/api/v1/health',
+    createHealthRouter({
+      checkDatabase: options.checkDatabase,
+      getRealtimeStatus: () => {
+        const hub = options.realtimeHub !== undefined ? options.realtimeHub : getRealtimeHub()
+        return hub ? hub.status() : null
+      },
+    }),
+  )
   app.use('/api/v1/docs', docsRouter)
   app.use('/api/v1/auth', createAuthRouter({ client, rateLimit: options.authRateLimit }))
   app.use('/api/v1/users', createUsersRouter({ client }))

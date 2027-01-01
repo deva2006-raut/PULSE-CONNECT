@@ -29,7 +29,7 @@ Design boundaries:
 | Staleness | `REALTIME_STALE_AFTER_SECONDS` (default 60) is advertised to clients; clients mark live data stale if no sync arrives within their threshold (clients use 90 s) |
 | Inbound messages | Only `ping` and `ack` are accepted. Any other shape is ignored and counted; 3 invalid messages close the socket with code `1008` |
 | Kill switch | `REALTIME_ENABLED=false` disables ticket issuance (`503 REALTIME_UNAVAILABLE`) and the status endpoint reports `UNAVAILABLE` |
-| Status | `GET /api/v1/realtime/status` reports transport state, tenant id, Redis mode, heartbeat/stale thresholds and `pushProvider: NOT_CONFIGURED` |
+| Status | `GET /api/v1/realtime/status` reports transport state, tenant id, combined Redis status and per-connection `redisHealth`, heartbeat/stale thresholds and `pushProvider: NOT_CONFIGURED` |
 
 ### Connection sequence
 
@@ -87,7 +87,7 @@ Safety rules enforced in code and tests:
 - **Event validation:** publisher validates `type` against the closed event catalogue and `data` against the strict event schema. Unknown types/fields fail and are not broadcast.
 - **Duplicate event protection (server):** each event has a UUID `id`; hub delivery tracks recently seen event ids per connection and clients de-duplicate by id. Publisher side effects use existing idempotent service transitions (e.g. status-change publishes happen inside the same service call as the state transition).
 - **Duplicate delivery protection (client):** Web and Android clients keep a bounded set of received event ids (500) and ignore repeats; a repeated `notification.created` does not double-count unread state because unread counts are re-read from the API.
-- **Fan-out:** by default, an in-process hub fans out to local sockets. When `REDIS_URL` is set, `ioredis` pub/sub carries events on `REALTIME_REDIS_CHANNEL` (default `pulse:realtime:events`) between API instances, with in-process fallback if Redis is not configured. **Redis fan-out is implemented but was not runtime-tested because no Redis server is available on this machine.**
+- **Fan-out:** by default, an in-process hub fans out to local sockets. When `REDIS_URL` is set, `ioredis` pub/sub carries events on `REALTIME_REDIS_CHANNEL` (default `pulse:realtime:events`) between API instances, with in-process fallback if Redis is not configured. The bridge retries forever with bounded backoff (500 ms per attempt, capped at 10 s), subscribes on every subscriber `ready` event and resubscribes after reconnect. Publisher, subscriber and subscription health are tracked separately; combined status is `CONNECTED` only when publisher ready, subscriber ready and channel subscription active. **Unit tests use controlled fake Redis clients; live Redis fan-out was not runtime-tested in this change.**
 - **Audit:** realtime publishing does not log payload contents. Background notifications and job outcomes create audit/notification records through existing services; job rows keep bounded `lastError` codes only.
 
 ## 6. Client integration
@@ -140,6 +140,7 @@ The tool never writes, retries jobs, sends notifications or triggers emergency a
 ## 9. Tests and verification (Milestone I)
 
 - `server/tests/realtime.hub.test.ts` (16 tests): ticket single-use/TTL/rate limit, upgrade rejection for missing/invalid/reused ticket, unauthorised and cross-user channel isolation, cross-facility and cross-tenant isolation, event spoofing/invalid inbound frames, duplicate event suppression, disabled hub, connection cap, safe payload allowlist.
+- `server/tests/realtime.redis.test.ts` (7 tests): indefinite bounded retry, subscription after initial connection failure, resubscription after reconnect and failed subscribe, independent publisher/subscriber health, publish gating, accurate `/health/ready` and `/realtime/status` reporting using fake Redis clients.
 - `server/tests/notifications.api.test.ts` (10 tests): list/unread/read/unread, ownership 404 isolation, FAILED cannot be marked read, preferences, push device encrypt/register/remove, history, push provider always `NOT_CONFIGURED`.
 - `server/tests/jobs.queue.test.ts` (9 tests): job idempotency via dedupe key, bounded retries/backoff, dead-letter for non-retryable and exhausted jobs, stale lock recovery, SOS expiry system path, inventory expiry check, operational alerts dedupe + realtime publish, notification delivery status transitions.
 - All 17 DB-free unit test files pass: **249 tests**.
