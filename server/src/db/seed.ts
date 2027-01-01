@@ -4,12 +4,15 @@ import type { BloodGroup, ComponentCode, Prisma, PrismaClient } from '../generat
  * Safe reference and demo seed for PULSE CONNECT.
  *
  * - Reference data (roles, permissions, blood components) is seeded in every mode.
+ * - `reference` and `production` modes seed reference data only.
  * - Demo records (accounts, organisations, donors, patient, one request, one match)
- *   are created ONLY when mode is `demo`. Every demo row uses the reserved
- *   `.example` email domain, a `[DEMO]` name prefix and a fixed synthetic ID.
+ *   are created ONLY when mode is `demo` and the environment allows demo mode.
+ *   Every demo row uses the reserved `.example` email domain, a `[DEMO]` name
+ *   prefix and a fixed synthetic ID.
  * - No real patient, donor or organisation data exists here.
  * - Every write is an upsert with a stable key, so running the seed again does
  *   not duplicate rows and does not delete existing data.
+ * - The seed never removes existing role-permission mappings.
  */
 
 export const SEED_VERSION = 1
@@ -186,12 +189,14 @@ const BLOOD_COMPONENTS: ReadonlyArray<{
   },
 ] as const
 
+export type SeedMode = 'reference' | 'demo' | 'production'
+
 export interface SeedOptions {
-  mode: 'demo' | 'production'
+  mode: SeedMode
 }
 
 export interface SeedSummary {
-  mode: 'demo' | 'production'
+  mode: SeedMode
   seedVersion: number
   skippedDemoData: boolean
   reference: {
@@ -210,6 +215,50 @@ export interface SeedSummary {
     donorMatches: number
     auditEntries: number
   } | null
+}
+
+const SEED_MODES: ReadonlySet<string> = new Set(['reference', 'demo', 'production'])
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
+
+/**
+ * Checks the seed target without printing connection details or credentials.
+ * Non-production runs must target a loopback database. Demo mode always
+ * requires a loopback host. Production reference seeding must run with
+ * NODE_ENV=production and APP_MODE=production (enforced by env and the CLI).
+ */
+export function assertSafeSeedTarget(
+  databaseUrl: string | undefined,
+  options: { mode: SeedMode; nodeEnv?: string },
+): void {
+  if (!databaseUrl) throw new Error('DATABASE_URL is required for seeding.')
+  let url: URL
+  try {
+    url = new URL(databaseUrl)
+  } catch {
+    throw new Error('DATABASE_URL is not a valid PostgreSQL URL.')
+  }
+  if (url.protocol !== 'postgres:' && url.protocol !== 'postgresql:') {
+    throw new Error('DATABASE_URL must use the postgres or postgresql protocol.')
+  }
+  const host = url.hostname.toLowerCase()
+  if (!host) throw new Error('DATABASE_URL must include a database host.')
+  const database = decodeURIComponent(url.pathname.replace(/^\/+/, ''))
+  if (!database || database.includes('/')) {
+    throw new Error('DATABASE_URL must include a database name.')
+  }
+  const schema = url.searchParams.get('schema') ?? 'public'
+  if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(schema)) {
+    throw new Error('DATABASE_URL contains an invalid schema name.')
+  }
+  const isLocal = LOOPBACK_HOSTS.has(host)
+  if (options.nodeEnv !== 'production' && !isLocal) {
+    throw new Error(
+      'Refusing to seed a non-local database outside production. Use NODE_ENV=production and APP_MODE=production for a production reference seed.',
+    )
+  }
+  if (options.mode === 'demo' && !isLocal) {
+    throw new Error('Demo seeding is allowed only on a local database.')
+  }
 }
 
 type DemoIdentity = {
@@ -541,10 +590,22 @@ async function seedDemoData(client: PrismaClient, ids: DemoIdentity): Promise<No
 }
 
 export async function seedDatabase(client: PrismaClient, options: SeedOptions): Promise<SeedSummary> {
+  if (!options || !SEED_MODES.has(options.mode)) {
+    throw new Error('A valid seed mode is required: reference or demo.')
+  }
+  if (options.mode === 'demo') {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('Demo seeding is disabled when NODE_ENV=production.')
+    }
+    if (process.env.APP_MODE === 'production') {
+      throw new Error('Demo seeding is disabled when APP_MODE=production.')
+    }
+  }
+
   const reference = await seedReference(client)
 
   if (options.mode !== 'demo') {
-    // Production mode gets reference data only. Demo records are never created.
+    // Reference-only modes never create demo records.
     return {
       mode: options.mode,
       seedVersion: SEED_VERSION,

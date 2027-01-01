@@ -7,14 +7,16 @@ import { createPrismaClient } from '../../src/lib/prisma.ts'
 import { writeAuditLog } from '../../src/services/auditLog.ts'
 import { resetTestDatabase, resolveTestDatabaseUrl } from '../helpers/testDatabase.ts'
 
-// All 32 Prisma models and their PostgreSQL table names (only BloodComponent has @@map).
+// All 42 Prisma models and their PostgreSQL table names (only BloodComponent has @@map).
 const MODEL_DELEGATES = [
   'user', 'role', 'permission', 'rolePermission', 'userRole', 'refreshToken', 'otpCode',
   'verificationRecord', 'donor', 'consentRecord', 'patient', 'hospital', 'hospitalStaff',
   'bloodBank', 'bloodBankStaff', 'bloodRequest', 'requestTimelineEntry', 'donorMatch',
   'donorResponse', 'notification', 'pushDevice', 'bloodComponent', 'inventoryUnit',
   'reservation', 'transfer', 'transferItem', 'trustFlag', 'auditLog', 'donationRecord',
-  'donationCampaign', 'campaignRegistration', 'prediction',
+  'donationCampaign', 'campaignRegistration', 'prediction', 'aiConversation', 'aiMessage',
+  'medicalDocument', 'documentVersion', 'documentExtraction', 'documentShare', 'documentAccessLog',
+  'notificationPreference', 'backgroundJob', 'digitalTwinSimulation',
 ] as const
 
 const MODEL_TABLES = [
@@ -23,7 +25,9 @@ const MODEL_TABLES = [
   'BloodBank', 'BloodBankStaff', 'BloodRequest', 'RequestTimelineEntry', 'DonorMatch',
   'DonorResponse', 'Notification', 'PushDevice', 'blood_components', 'InventoryUnit',
   'Reservation', 'Transfer', 'TransferItem', 'TrustFlag', 'AuditLog', 'DonationRecord',
-  'DonationCampaign', 'CampaignRegistration', 'Prediction',
+  'DonationCampaign', 'CampaignRegistration', 'Prediction', 'AiConversation', 'AiMessage',
+  'MedicalDocument', 'DocumentVersion', 'DocumentExtraction', 'DocumentShare', 'DocumentAccessLog',
+  'NotificationPreference', 'BackgroundJob', 'DigitalTwinSimulation',
 ] as const
 
 const testClient = createPrismaClient(resolveTestDatabaseUrl())
@@ -37,7 +41,7 @@ afterAll(async () => {
 })
 
 describe('database migration', () => {
-  it('creates all 32 model tables in the test schema', async () => {
+  it('creates all 42 model tables in the test schema', async () => {
     const rows = await testClient.$queryRaw<Array<{ table_name: string }>>`
       SELECT table_name FROM information_schema.tables
       WHERE table_schema = current_schema()
@@ -46,7 +50,7 @@ describe('database migration', () => {
       ORDER BY table_name
     `
     const tables = rows.map(row => row.table_name)
-    expect(MODEL_TABLES).toHaveLength(32)
+    expect(MODEL_TABLES).toHaveLength(42)
     expect(tables).toEqual([...MODEL_TABLES].sort())
 
     // Guard: tests must run in the dedicated schema, never in `public`.
@@ -54,8 +58,8 @@ describe('database migration', () => {
     expect(schemaRow?.schema).toBe('pulse_connect_test')
   })
 
-  it('exposes a Prisma client delegate for all 32 models', () => {
-    expect(MODEL_DELEGATES).toHaveLength(32)
+  it('exposes a Prisma client delegate for all 42 models', () => {
+    expect(MODEL_DELEGATES).toHaveLength(42)
     for (const delegate of MODEL_DELEGATES) {
       expect(testClient[delegate], `delegate ${delegate}`).toBeDefined()
     }
@@ -92,7 +96,7 @@ describe('seed', () => {
   it('seeds reference and synthetic demo data and is idempotent', async () => {
     const first = await seedDatabase(testClient, { mode: 'demo' })
     expect(first.skippedDemoData).toBe(false)
-    expect(first.reference).toEqual({ permissions: 20, roles: 7, rolePermissions: 52, bloodComponents: 5 })
+    expect(first.reference).toEqual({ permissions: 22, roles: 7, rolePermissions: 70, bloodComponents: 5 })
     expect(first.demo).toMatchObject({
       users: 4,
       donors: 2,
@@ -146,11 +150,12 @@ describe('seed', () => {
     expect(request.patient?.fullName.startsWith(SYNTHETIC_NAME_PREFIX)).toBe(true)
   })
 
-  it('creates reference data only in production mode', async () => {
-    const summary = await seedDatabase(testClient, { mode: 'production' })
+  it('creates reference data only in reference mode', async () => {
+    const summary = await seedDatabase(testClient, { mode: 'reference' })
+    expect(summary.mode).toBe('reference')
     expect(summary.skippedDemoData).toBe(true)
     expect(summary.demo).toBeNull()
-    expect(summary.reference).toEqual({ permissions: 20, roles: 7, rolePermissions: 52, bloodComponents: 5 })
+    expect(summary.reference).toEqual({ permissions: 22, roles: 7, rolePermissions: 70, bloodComponents: 5 })
     expect(await testClient.user.count()).toBe(0)
     expect(await testClient.hospital.count()).toBe(0)
     expect(await testClient.bloodRequest.count()).toBe(0)
@@ -177,7 +182,7 @@ describe('seed', () => {
       where: { code: 'ADMIN' },
       include: { permissions: true, users: true },
     })
-    expect(adminRole.permissions).toHaveLength(20)
+    expect(adminRole.permissions).toHaveLength(22)
     expect(adminRole.users).toHaveLength(1)
   })
 })

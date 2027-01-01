@@ -43,7 +43,7 @@ async function createDonor(userId: string, overrides: Record<string, unknown> = 
 
 beforeEach(async () => {
   await resetTestDatabase(testClient)
-  await seedDatabase(testClient, { mode: 'production' })
+  await seedDatabase(testClient, { mode: 'reference' })
 })
 
 afterAll(async () => {
