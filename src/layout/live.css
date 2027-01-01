@@ -144,6 +144,11 @@
   .live-grid, .live-grid.two, .live-grid.three, .live-form-grid, .live-kv, .assistant-planned { grid-template-columns: 1fr; }
   .live-stat { min-height: auto; }
 }
+@media (max-width: 560px) {
+  /* Keep the mobile topbar inside the viewport; the status pill is hidden on narrow screens. */
+  .topbar .crumbs { min-width: 0; gap: 6px; white-space: nowrap; }
+  .topbar .crumbs .data-pill { display: none; }
+}
 
 /* Milestone D: PULSE AI assistant */
 .assistant-live { display: flex; flex-direction: column; gap: 14px; }
