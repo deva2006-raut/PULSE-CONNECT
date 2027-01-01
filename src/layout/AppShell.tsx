@@ -70,6 +70,24 @@ function AppShellInner({
   const realtime = useRealtime()
   const realtimeLabel = realtimeStatusLabel(realtime.status, realtime.stale)
   const realtimeTone = realtime.status === 'live' && !realtime.stale ? 'live' : realtime.status === 'unavailable' || realtime.status === 'offline' ? 'demo' : 'stale'
+  const staleExplanation = 'Data may be out of date. Refreshing after reconnect.'
+  const realtimeAriaLabel = view === 'assistant'
+    ? 'AI · read-only tools'
+    : `${realtimeLabel}${realtime.stale ? `. ${staleExplanation}` : ''}`
+  const realtimeTitle = realtime.lastSyncAt
+    ? `${realtimeAriaLabel} · Last realtime sync: ${new Date(realtime.lastSyncAt).toLocaleTimeString()}`
+    : realtimeAriaLabel
+  const compactRealtimeLabel = view === 'assistant'
+    ? 'AI'
+    : realtime.status === 'live'
+      ? realtime.stale ? 'Stale' : 'Live'
+      : realtime.status === 'connecting'
+        ? 'Connecting'
+        : realtime.status === 'reconnecting'
+          ? 'Reconnecting'
+          : realtime.status === 'offline'
+            ? 'Offline'
+            : 'Unavailable'
 
   const nav = [
     { id: 'overview' as AppView, label: 'Overview', icon: LayoutDashboard },
@@ -139,7 +157,17 @@ function AppShellInner({
             <Menu size={20} />
           </button>
           <div className="crumbs">
-            Workspace <ArrowRight size={14} /> <strong>{current?.label ?? 'Overview'}</strong>
+            <span className="crumbs-prefix">Workspace <ArrowRight size={14} /></span>
+            <strong title={current?.label ?? 'Overview'}>{current?.label ?? 'Overview'}</strong>
+            <span
+              className={`mobile-realtime-status ${view === 'assistant' ? 'demo' : realtimeTone}`}
+              role="status"
+              aria-label={realtimeAriaLabel}
+              title={realtimeTitle}
+            >
+              <span className="mobile-realtime-dot" aria-hidden="true" />
+              {compactRealtimeLabel}
+            </span>
             <span
               className={`data-pill ${view === 'assistant' ? 'demo' : realtimeTone}`}
               role="status"
@@ -148,7 +176,7 @@ function AppShellInner({
               {view === 'assistant' ? 'AI · read-only tools' : realtimeLabel}
             </span>
             {realtime.stale && view !== 'assistant' && (
-              <span className="stale-note">Data may be out of date. Refreshing after reconnect.</span>
+              <span className="stale-note">{staleExplanation}</span>
             )}
           </div>
           <div className="top-actions">
