@@ -429,6 +429,7 @@ describe('PULSE AI operational status integration', () => {
     heartbeatMs: 30_000,
     staleAfterSeconds: 60,
     redis: 'NOT_CONFIGURED',
+    redisHealth: null,
     ...overrides,
   })
   const now = new Date('2026-12-27T09:00:30.000Z')

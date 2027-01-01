@@ -31,6 +31,17 @@ export interface PublishResult {
   duplicate: boolean
 }
 
+export type RedisBridgeStatus = 'NOT_CONFIGURED' | 'CONNECTED' | 'DEGRADED' | 'UNAVAILABLE'
+export type RedisBridgeClientStatus = 'CONNECTING' | 'CONNECTED' | 'DEGRADED' | 'CLOSED'
+
+export interface RedisBridgeHealth {
+  status: RedisBridgeStatus
+  publisher: RedisBridgeClientStatus
+  subscriber: RedisBridgeClientStatus
+  subscribed: boolean
+  lastErrorAt: string | null
+}
+
 export interface RealtimeHubStatus {
   enabled: boolean
   tenantId: string
@@ -44,11 +55,13 @@ export interface RealtimeHubStatus {
   lastEventByType: Partial<Record<RealtimeEventType, string>>
   heartbeatMs: number
   staleAfterSeconds: number
-  redis: string
+  redis: RedisBridgeStatus
+  redisHealth: RedisBridgeHealth | null
 }
 
 export interface RealtimeRedisBridge {
-  status(): string
+  status(): RedisBridgeStatus
+  health?(): RedisBridgeHealth
   publish(event: RealtimeEvent, channels: string[]): void
   close(): Promise<void>
 }
@@ -426,6 +439,7 @@ export class RealtimeHub {
       heartbeatMs: this.heartbeatMs,
       staleAfterSeconds: this.staleAfterSeconds,
       redis: this.bridge ? this.bridge.status() : 'NOT_CONFIGURED',
+      redisHealth: this.bridge?.health?.() ?? null,
     }
   }
 

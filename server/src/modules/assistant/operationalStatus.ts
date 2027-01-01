@@ -157,6 +157,7 @@ export async function buildOperationalStatus(
       lastEventAt: status?.lastEventAt ?? null,
       eventsPublished: status?.eventsPublished ?? 0,
       redis: status?.redis ?? 'NOT_CONFIGURED',
+      redisHealth: status?.redisHealth ?? null,
       staleAfterSeconds: status?.staleAfterSeconds ?? null,
     },
     sos,

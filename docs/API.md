@@ -137,7 +137,7 @@ Socket.IO real-time events (`request:created`, `request:updated`, `match:notifie
 All routes require authentication. WebSocket upgrade uses a one-time ticket, not a bearer token.
 
 - `POST /realtime/ticket` — issue a single-use connection ticket (default TTL 30 s, rate limited 60/min/user) returning `{ ticket, expiresInSeconds, path, tenantId, heartbeatMs }`; returns `503 REALTIME_UNAVAILABLE` when realtime is disabled.
-- `GET /realtime/status` — transport capability: `LIVE`/`UNAVAILABLE`, tenant id, Redis mode, heartbeat/staleness thresholds and `pushProvider: NOT_CONFIGURED`.
+- `GET /realtime/status` — transport capability: `LIVE`/`UNAVAILABLE`, tenant id, combined Redis status (`NOT_CONFIGURED`, `CONNECTED`, `DEGRADED`, `UNAVAILABLE`), per-connection `redisHealth` (publisher, subscriber, subscribed, lastErrorAt), heartbeat/staleness thresholds and `pushProvider: NOT_CONFIGURED`.
 - WebSocket `GET /api/v1/realtime/ws?ticket=...` — authenticated connection. Server sends `ready` then `event` envelopes `{ id, v, type, issuedAt, data }` scoped to the user's authorized channels. Client may send `{ "type": "ping" }` (→ `{ "type": "pong" }`) or `ack` only; 3 invalid frames close the socket with code `1008`. Event types: `sos.created`, `sos.status_changed`, `sos.donor_responded`, `sos.hospital_acknowledged`, `sos.escalated`, `sos.cancelled`, `sos.fulfilled`, `inventory.changed`, `reservation.updated`, `transfer.updated`, `facility.verification_changed`, `operational.alert`, `notification.created`. Payloads are strict allowlists with no patient/donor personal data.
 
 ### Notifications (`/notifications`) — Milestone I live
@@ -307,9 +307,7 @@ Aggregate-only and read-only. Response has `privacyNotice` and includes no patie
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/health` | Liveness plus real database status. Always returns 200 while the process runs. `status` is `ok` when the database answers, else `degraded`. `database` holds `{ status: "up" \| "down", latencyMs }`. |
-| GET | `/health/ready` | Readiness. 200 with `status: "ready"` when the database answers, 503 with `status: "not_ready"` when it does not. `checks.database` holds `{ status, latencyMs }`. |
-
-Redis readiness is planned for Phase 4, when the first background jobs arrive.
+| GET | `/health/ready` | Readiness. 200 with `status: "ready"` when the database answers, 503 with `status: "not_ready"` when it does not. `checks.database` holds `{ status, latencyMs }`. `checks.redis.status` reports the live bridge status when a realtime hub exists, plus `publisher`, `subscriber`, `subscribed` and `lastErrorAt` when bridge health is available; otherwise it falls back to `configured_unverified` or `not_configured`. |
 
 ### Docs (`/docs`) — live
 

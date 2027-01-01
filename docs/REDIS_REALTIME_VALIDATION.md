@@ -14,6 +14,10 @@ Status: **In-memory fallback & WebSocket handshake locally tested; live Redis bl
 - `tests/jobs.queue.test.ts` (**9/9 passed**): retry, dead-letter handling, lock recovery.
 - `tests/notifications.api.test.ts` (**10/10 passed**): notification centre API and safe projections.
 
+## S5.2.2 Redis Reliability Update
+- Added `tests/realtime.redis.test.ts` (7 tests, fake Redis clients): indefinite bounded retry, subscribe on every `ready` event, reconnect resubscription, separate publisher/subscriber health, publish gating, and accurate `/health/ready` and `/realtime/status` reporting.
+- Existing `tests/realtime.hub.test.ts` (16 tests) still passes with detailed `redisHealth`.
+
 ## Blocked / Not Verified
 - Live Redis 7 server connectivity (`redis-server` unavailable; Docker daemon not running).
 - Multi-instance API fan-out through Redis pub/sub.

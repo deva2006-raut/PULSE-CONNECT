@@ -67,6 +67,7 @@ export function createRealtimeRouter(deps: RealtimeRouterDeps): Router {
       transport: 'websocket',
       tenantId: status?.tenantId ?? null,
       redis: status?.redis ?? 'NOT_CONFIGURED',
+      redisHealth: status?.redisHealth ?? null,
       heartbeatMs: status?.heartbeatMs ?? null,
       staleAfterSeconds: status?.staleAfterSeconds ?? null,
       pushProvider: 'NOT_CONFIGURED',
