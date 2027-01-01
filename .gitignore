@@ -37,3 +37,9 @@ mobile/web-build
 *.njsproj
 *.sln
 *.sw?
+
+# Playwright browser test artifacts and local role session files
+/tests/e2e/.auth/
+/playwright-report/
+/test-results/
+/blob-report/
