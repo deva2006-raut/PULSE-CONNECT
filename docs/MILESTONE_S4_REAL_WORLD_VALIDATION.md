@@ -2,8 +2,8 @@
 
 Date: 2027-01-01
 
-Baseline branch: `feature/milestone-s4-real-world-validation`  
-Baseline commit: `374a50eedf79e67f2f50e2b1b010d112bca52bbf` (`origin/development`)  
+Baseline branch: `feature/milestone-s4-real-world-validation`
+Baseline commit: `374a50eedf79e67f2f50e2b1b010d112bca52bbf` (`origin/development`)
 `origin/main`: `10474d90eae9517d5d384bc5528a4e14984a1e1d` (unchanged)
 
 This milestone validated existing functionality against local infrastructure. No new features were added. No destructive database commands, seeds, migrations, resets or pushes to `development`/`main` were run.
